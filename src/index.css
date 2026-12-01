@@ -3756,3 +3756,47 @@ body {
 .act-finance__line-pick em { font-style: normal; color: #64748b; white-space: nowrap; }
 .act-finance__edit { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .act-finance__edit select { flex: 1 1 200px; min-width: 0; padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 13px; background: #fff; }
+
+/* ── Field Reports table & inline editing ─────────────── */
+.field-report-table-wrap {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  overflow-x: auto;
+  margin-top: 12px;
+}
+.studio-skin .field-report-status-select {
+  height: 26px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  width: auto;
+  min-width: 96px;
+}
+.studio-skin .field-report-status-select:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.studio-skin .field-report-inline-input {
+  height: 30px;
+  padding: 4px 8px;
+  font-size: 12px;
+  border-radius: 8px;
+}
+.field-report-inline-fn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.field-report-inline-fn .field-report-inline-input {
+  width: 84px;
+  text-transform: uppercase;
+}
+.field-report-table-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}

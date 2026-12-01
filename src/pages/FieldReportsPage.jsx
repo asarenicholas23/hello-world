@@ -1,30 +1,28 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { AlertCircle, Search, ChevronDown, ChevronUp, Plus, Loader, UserCheck, Edit2, Trash2, MessageSquare, FileText } from 'lucide-react'
+import { useNavigate, useLocation } from 'react-router-dom'
+import { Capacitor } from '@capacitor/core'
+import { AlertCircle, Search, ChevronDown, ChevronUp, Plus, Loader, UserCheck, Edit2, Trash2, MessageSquare, FileText, LayoutGrid, Table2, Pencil } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { listFieldReportsWithFacilityEnforcement, updateFieldReport, deleteFieldReport } from '../firebase/fieldReports'
 import { getFacility, createFacilityWithId } from '../firebase/facilities'
 import { createSubRecord } from '../firebase/subrecords'
 import { assignRecord, unassignRecord, addSupportingOfficerToRecord } from '../firebase/assignments'
 import { listStaff } from '../firebase/staff'
-import { useLocation } from 'react-router-dom'
-import { fmtDate, inputToTs } from '../utils/records'
+import { fmtDate, inputToTs, tsToInput } from '../utils/records'
 import { facilityPath } from '../utils/fileNumbers'
 import { SECTORS, DISTRICTS, ENFORCEMENT_ACTIONS, ADMIN_ROLES, FIELD_ROLES, hasFullDataAccess } from '../data/constants'
 import AssignOfficerDialog from '../components/AssignOfficerDialog'
 import RecordDocumentModal from '../components/RecordDocumentModal'
 import Spinner from '../components/Spinner'
 
+const IS_NATIVE = Capacitor.isNativePlatform()
+const VIEW_STORAGE_KEY = IS_NATIVE ? 'field-reports-view-native' : 'field-reports-view'
+const DEFAULT_VIEW = IS_NATIVE ? 'cards' : 'table'
+
 const REPORTING_OPTIONS = [
   { value: 'pending',  label: 'Pending',  color: '#854d0e', bg: '#fef9c3' },
   { value: 'reported', label: 'Reported', color: '#166534', bg: '#dcfce7' },
   { value: 'rejected', label: 'Rejected', color: '#991b1b', bg: '#fee2e2' },
-]
-
-const INVOICE_OPTIONS = [
-  { value: 'pending',  label: 'Pending',  color: '#854d0e', bg: '#fef9c3' },
-  { value: 'invoiced', label: 'Invoiced', color: '#1d4ed8', bg: '#dbeafe' },
-  { value: 'paid',     label: 'Paid',     color: '#166534', bg: '#dcfce7' },
 ]
 
 const TYPE_LABELS = { enforcement: 'Enforcement', walk_in: 'Walk-in' }
@@ -62,14 +60,23 @@ export default function FieldReportsPage() {
   const [error, setError]       = useState('')
   const [search, setSearch]     = useState('')
   const [typeFilter, setTypeFilter] = useState(location.state?.typeFilter ?? '')
+  const [reportingFilter, setReportingFilter] = useState('')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo,   setDateTo]   = useState('')
+  const [viewMode, setViewMode] = useState(() => localStorage.getItem(VIEW_STORAGE_KEY) ?? DEFAULT_VIEW)
+  const [editMode, setEditMode] = useState(false)
   const [expanded, setExpanded] = useState(null)
   const [viewDoc, setViewDoc]   = useState(null)
   const [saving, setSaving]     = useState({})
   const [selectedIds, setSelectedIds] = useState([])
   const [deletingSelected, setDeletingSelected] = useState(false)
   const [deletingId, setDeletingId] = useState(null)
+
+  function toggleViewMode(nextMode) {
+    setViewMode(nextMode)
+    localStorage.setItem(VIEW_STORAGE_KEY, nextMode)
+    if (nextMode !== 'table') setEditMode(false)
+  }
 
   // Assignment dialog state (one at a time)
   const [assignDialogReport, setAssignDialogReport] = useState(null)
@@ -85,6 +92,7 @@ export default function FieldReportsPage() {
 
   const filtered = reports.filter((r) => {
     if (typeFilter && r.report_type !== typeFilter) return false
+    if (reportingFilter && (r.reporting_status || 'pending') !== reportingFilter) return false
 
     if (dateFrom || dateTo) {
       const rawTs = r.report_type === 'enforcement' ? r.date : r.created_at
@@ -99,7 +107,8 @@ export default function FieldReportsPage() {
       r.facility_name?.toLowerCase().includes(q) ||
       r.officer_name?.toLowerCase().includes(q)  ||
       r.location?.toLowerCase().includes(q)      ||
-      r.district?.toLowerCase().includes(q)
+      r.district?.toLowerCase().includes(q)      ||
+      r.assigned_file_number?.toLowerCase().includes(q)
     )
   })
 
@@ -164,6 +173,19 @@ export default function FieldReportsPage() {
     try {
       await updateFieldReport(reportId, { [field]: value }, user.uid)
       updateLocal(reportId, { [field]: value })
+    } catch (err) {
+      alert(`Failed to update: ${err.message}`)
+    } finally {
+      setSaving((p) => ({ ...p, [reportId]: false }))
+    }
+  }
+
+  async function handleDateReportedChange(reportId, value) {
+    const nextTs = value ? inputToTs(value) : null
+    setSaving((p) => ({ ...p, [reportId]: true }))
+    try {
+      await updateFieldReport(reportId, { date_reported: nextTs }, user.uid)
+      updateLocal(reportId, { date_reported: nextTs })
     } catch (err) {
       alert(`Failed to update: ${err.message}`)
     } finally {
@@ -367,7 +389,7 @@ export default function FieldReportsPage() {
           <Search size={15} className="search-icon" />
           <input
             className="search-input"
-            placeholder="Search by facility, officer, location…"
+            placeholder="Search by facility, file no., officer, location…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -377,6 +399,14 @@ export default function FieldReportsPage() {
             <option value="">All types</option>
             <option value="enforcement">Enforcement</option>
             <option value="walk_in">Walk-in</option>
+          </select>
+        </div>
+        <div className="filter-group">
+          <select className="select" value={reportingFilter} onChange={(e) => setReportingFilter(e.target.value)}>
+            <option value="">All statuses</option>
+            {REPORTING_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
           </select>
         </div>
         <div className="filter-group" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -390,6 +420,31 @@ export default function FieldReportsPage() {
         {(dateFrom || dateTo) && (
           <button className="btn btn--ghost btn--sm" onClick={() => { setDateFrom(''); setDateTo('') }}>
             Clear dates
+          </button>
+        )}
+        <div className="view-toggle">
+          <button
+            className={`view-toggle__btn${viewMode === 'cards' ? ' view-toggle__btn--active' : ''}`}
+            onClick={() => toggleViewMode('cards')}
+            title="Card view"
+          >
+            <LayoutGrid size={15} />
+          </button>
+          <button
+            className={`view-toggle__btn${viewMode === 'table' ? ' view-toggle__btn--active' : ''}`}
+            onClick={() => toggleViewMode('table')}
+            title="Table view"
+          >
+            <Table2 size={15} />
+          </button>
+        </div>
+        {(canManageReportFields || canEditAllEntries) && viewMode === 'table' && (
+          <button
+            className={`btn btn--sm${editMode ? ' btn--primary' : ' btn--ghost'}`}
+            onClick={() => setEditMode((v) => !v)}
+            title="Toggle inline editing for dates and file numbers"
+          >
+            <Pencil size={13} /> {editMode ? 'Done Editing' : 'Edit'}
           </button>
         )}
       </div>
@@ -426,6 +481,245 @@ export default function FieldReportsPage() {
         </div>
       )}
 
+      {filtered.length > 0 && viewMode === 'table' && (
+        <div className="field-report-table-wrap">
+          <table className="facility-table">
+            <thead>
+              <tr>
+                {canEditAllEntries && (
+                  <th style={{ width: 38 }}>
+                    <input
+                      type="checkbox"
+                      checked={allVisibleSelected}
+                      onChange={toggleSelectAllVisible}
+                    />
+                  </th>
+                )}
+                <th>Facility</th>
+                <th>Type</th>
+                <th>Sector</th>
+                <th>District</th>
+                <th>Visit Date</th>
+                <th>Officer</th>
+                <th>File No.</th>
+                <th>Reporting Status</th>
+                <th>Date Reported</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((r) => {
+                const isSaving = saving[r.id]
+                const isFnSaving = saving[`fn-${r.id}`]
+                const typeStyle = TYPE_COLORS[r.report_type] ?? TYPE_COLORS.enforcement
+                const rowDate = r.report_type === 'enforcement' && r.date ? fmtDate(r.date) : fmtDate(r.created_at)
+                const officerDisplay = r.primary_officer_name || r.officer_name || '—'
+                const canInlineStatus = canManageReportFields && !r.synthetic
+                const canRowClick = r.synthetic ? Boolean(r.assigned_file_number) : canEditReport(r)
+
+                return (
+                  <tr
+                    key={r.id}
+                    className={`facility-table__row${selectedIdSet.has(r.id) ? ' facility-table__row--selected' : ''}`}
+                    style={{ cursor: editMode || !canRowClick ? 'default' : 'pointer' }}
+                    onClick={() => {
+                      if (editMode || !canRowClick) return
+                      if (r.synthetic) navigate(facilityPath(r.assigned_file_number), { state: { tab: 'enforcement' } })
+                      else navigate(`/field-reports/${r.id}/edit`)
+                    }}
+                  >
+                    {canEditAllEntries && (
+                      <td onClick={(e) => e.stopPropagation()}>
+                        {!r.synthetic && (
+                          <input
+                            type="checkbox"
+                            checked={selectedIdSet.has(r.id)}
+                            onChange={() => toggleReportSelection(r.id)}
+                          />
+                        )}
+                      </td>
+                    )}
+                    <td className="facility-table__name">
+                      <div>{r.facility_name || '—'}</div>
+                      {r.location && (
+                        <div style={{ fontSize: 11, color: '#6b7280', fontWeight: 400 }}>{r.location}</div>
+                      )}
+                    </td>
+                    <td>
+                      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                        {r.report_type && (
+                          <span className="record-badge" style={typeStyle}>
+                            {TYPE_LABELS[r.report_type] ?? r.report_type}
+                          </span>
+                        )}
+                        {r.synthetic && (
+                          <span className="record-badge" style={{ background: '#eef2ff', color: '#3730a3' }}>
+                            Facility
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td style={{ color: '#6b7280' }}>
+                      {r.sector_prefix ? sectorName(r.sector_prefix) : '—'}
+                    </td>
+                    <td style={{ color: '#6b7280' }}>
+                      {r.district ? districtName(r.district) : '—'}
+                    </td>
+                    <td style={{ color: '#6b7280' }}>{rowDate}</td>
+                    <td style={{ color: '#374151' }}>{officerDisplay}</td>
+                    <td onClick={(e) => e.stopPropagation()}>
+                      {editMode && canEditAllEntries && !r.synthetic ? (
+                        <div className="field-report-inline-fn">
+                          <input
+                            key={r.assigned_file_number ?? ''}
+                            className="input field-report-inline-input"
+                            defaultValue={r.assigned_file_number ?? ''}
+                            placeholder="e.g. CI42"
+                            id={`table-fn-${r.id}`}
+                            disabled={isFnSaving}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault()
+                                handleFileNumberAssign(r.id, e.currentTarget.value)
+                              }
+                            }}
+                          />
+                          <button
+                            className="btn btn--primary btn--xs"
+                            disabled={isFnSaving}
+                            onClick={() => {
+                              const el = document.getElementById(`table-fn-${r.id}`)
+                              handleFileNumberAssign(r.id, el.value)
+                            }}
+                          >
+                            {isFnSaving ? <Loader size={11} style={{ animation: 'spin 1s linear infinite' }} /> : 'Save'}
+                          </button>
+                        </div>
+                      ) : r.assigned_file_number ? (
+                        <button
+                          type="button"
+                          className="btn btn--ghost btn--xs"
+                          style={{ padding: '2px 8px', background: '#ede9fe', color: '#5b21b6' }}
+                          onClick={() => navigate(facilityPath(r.assigned_file_number))}
+                        >
+                          {r.assigned_file_number}
+                        </button>
+                      ) : (
+                        <span style={{ color: '#9ca3af' }}>—</span>
+                      )}
+                    </td>
+                    <td onClick={(e) => e.stopPropagation()}>
+                      {canInlineStatus ? (
+                        <select
+                          className="field-report-status-select"
+                          value={r.reporting_status ?? 'pending'}
+                          disabled={isSaving}
+                          style={statusStyle(REPORTING_OPTIONS, r.reporting_status ?? 'pending')}
+                          onChange={(e) => handleStatusChange(r.id, 'reporting_status', e.target.value)}
+                        >
+                          {REPORTING_OPTIONS.map((o) => (
+                            <option key={o.value} value={o.value}>{o.label}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span className="record-badge" style={statusStyle(REPORTING_OPTIONS, r.reporting_status)}>
+                          {REPORTING_OPTIONS.find((o) => o.value === r.reporting_status)?.label ?? r.reporting_status}
+                        </span>
+                      )}
+                    </td>
+                    <td
+                      style={{ color: '#6b7280' }}
+                      onClick={(e) => editMode && canManageReportFields && !r.synthetic && e.stopPropagation()}
+                    >
+                      {editMode && canManageReportFields && !r.synthetic ? (
+                        <input
+                          key={tsToInput(r.date_reported)}
+                          className="input field-report-inline-input"
+                          type="date"
+                          defaultValue={tsToInput(r.date_reported)}
+                          disabled={isSaving}
+                          onChange={(e) => handleDateReportedChange(r.id, e.target.value)}
+                        />
+                      ) : (
+                        r.date_reported ? fmtDate(r.date_reported) : '—'
+                      )}
+                    </td>
+                    <td onClick={(e) => e.stopPropagation()}>
+                      <div className="field-report-table-actions">
+                        {r.synthetic ? (
+                          <>
+                            <button
+                              className="btn btn--ghost btn--xs"
+                              onClick={() => navigate(facilityPath(r.assigned_file_number), { state: { tab: 'enforcement' } })}
+                            >
+                              Facility →
+                            </button>
+                            {canEditReport(r) && (
+                              <button
+                                className="btn btn--ghost btn--xs"
+                                title="Edit enforcement record"
+                                onClick={() => navigate(enforcementEditPath(r))}
+                              >
+                                <Edit2 size={12} />
+                              </button>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            {canEditReport(r) && (
+                              <button
+                                className="btn btn--ghost btn--xs"
+                                title="Edit full report"
+                                onClick={() => navigate(`/field-reports/${r.id}/edit`)}
+                              >
+                                <Edit2 size={12} />
+                              </button>
+                            )}
+                            {canAssign && (
+                              <button
+                                className="btn btn--ghost btn--xs"
+                                title={r.primary_officer ? 'Reassign officer' : 'Assign officer'}
+                                onClick={() => openAssignDialog(r)}
+                              >
+                                <UserCheck size={12} />
+                              </button>
+                            )}
+                            {(r.report_type === 'enforcement' || r.screening) && (
+                              <button
+                                className="btn btn--ghost btn--xs"
+                                title="View document"
+                                onClick={() => setViewDoc(
+                                  r.screening
+                                    ? { type: 'screening', record: { ...r.screening, sector_prefix: r.screening.sector_prefix ?? r.sector_prefix } }
+                                    : { type: 'enforcement', record: r }
+                                )}
+                              >
+                                <FileText size={12} />
+                              </button>
+                            )}
+                            {canEditAllEntries && (
+                              <button
+                                className="btn btn--ghost btn--xs btn--danger"
+                                title="Delete field report"
+                                disabled={deletingId === r.id}
+                                onClick={() => handleDeleteReport(r.id)}
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {filtered.length > 0 && viewMode === 'cards' && (
       <div className="field-report-list">
         {filtered.map((r) => {
           const isOpen    = expanded === r.id
@@ -463,9 +757,6 @@ export default function FieldReportsPage() {
                   )}
                   <span className="record-badge" style={statusStyle(REPORTING_OPTIONS, r.reporting_status)}>
                     {REPORTING_OPTIONS.find((o) => o.value === r.reporting_status)?.label ?? r.reporting_status}
-                  </span>
-                  <span className="record-badge" style={statusStyle(INVOICE_OPTIONS, r.invoice_status)}>
-                    {INVOICE_OPTIONS.find((o) => o.value === r.invoice_status)?.label ?? r.invoice_status}
                   </span>
                   {r.assigned_file_number && (
                     <span className="record-badge" style={{ background: '#ede9fe', color: '#5b21b6' }}>
@@ -674,22 +965,13 @@ export default function FieldReportsPage() {
                       <div className="field-report-section__title">Report Actions</div>
                       <div className="field-report-admin-row">
                         {canManageReportFields && (
-                          <>
-                            <div className="form-group" style={{ flex: 1 }}>
-                              <label>Reporting Status</label>
-                              <select className="select" value={r.reporting_status} disabled={isSaving}
-                                onChange={(e) => handleStatusChange(r.id, 'reporting_status', e.target.value)}>
-                                {REPORTING_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                              </select>
-                            </div>
-                            <div className="form-group" style={{ flex: 1 }}>
-                              <label>Invoice Status</label>
-                              <select className="select" value={r.invoice_status} disabled={isSaving}
-                                onChange={(e) => handleStatusChange(r.id, 'invoice_status', e.target.value)}>
-                                {INVOICE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                              </select>
-                            </div>
-                          </>
+                          <div className="form-group" style={{ flex: 1 }}>
+                            <label>Reporting Status</label>
+                            <select className="select" value={r.reporting_status} disabled={isSaving}
+                              onChange={(e) => handleStatusChange(r.id, 'reporting_status', e.target.value)}>
+                              {REPORTING_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                            </select>
+                          </div>
                         )}
                         {canEditAllEntries && (
                           <div className="form-group" style={{ flex: 1 }}>
@@ -742,6 +1024,7 @@ export default function FieldReportsPage() {
           )
         })}
       </div>
+      )}
 
       <AssignOfficerDialog
         key={assignDialogReport?.id ?? 'none'}

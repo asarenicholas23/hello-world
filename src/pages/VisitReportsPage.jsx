@@ -60,6 +60,24 @@ const VISIT_TYPE_COLORS = {
   monitoring:        { background: '#ecfeff', color: '#0e7490' },
 }
 
+const FINANCE_STATUS_LABEL = {
+  paid:    'Paid',
+  partial: 'Partially paid',
+  unpaid:  'Invoiced (unpaid)',
+  none:    'Not invoiced',
+}
+
+const FINANCE_STATUS_COLORS = {
+  paid:    { background: '#dcfce7', color: '#166534' },
+  partial: { background: '#dbeafe', color: '#1d4ed8' },
+  unpaid:  { background: '#fef9c3', color: '#854d0e' },
+  none:    { background: '#f3f4f6', color: '#374151' },
+}
+
+function formatGhs(amount) {
+  return `GH¢ ${Number(amount || 0).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+}
+
 // facility sub-record category -> singular visit-type key
 const CATEGORY_TO_VISIT_TYPE = {
   screenings:         'screening',
@@ -70,7 +88,7 @@ const CATEGORY_TO_VISIT_TYPE = {
 
 function toCSV(rows) {
   const headers = ['Facility', 'File No.', 'Visit Types', 'Type of Undertaking', 'Sector', 'District',
-    'First Visit', 'Registered', 'Reported', 'Permit Outcome']
+    'First Visit', 'Registered', 'Reported', 'Permit Outcome', 'Finance Status', 'Total Amount (GHS)', 'Paid (GHS)', 'Unpaid (GHS)']
   const lines = [
     headers.map(esc).join(','),
     ...rows.map((r) => [
@@ -79,6 +97,10 @@ function toCSV(rows) {
       r.typeOfUndertaking, r.sectorPrefix, r.district,
       fmtMs(r.firstVisitMs), r.registered ? 'Yes' : 'No', r.reported ? 'Yes' : 'No',
       PERMIT_OUTCOME_LABEL[r.permitOutcome] ?? r.permitOutcome,
+      FINANCE_STATUS_LABEL[r.financeStatus] ?? r.financeStatus,
+      r.financeCount ? Number(r.financeTotal || 0).toFixed(2) : '',
+      r.financeCount ? Number(r.financePaid || 0).toFixed(2) : '',
+      r.financeCount ? Number(r.financeUnpaid || 0).toFixed(2) : '',
     ].map(esc).join(',')),
   ]
   return lines.join('\n')
@@ -119,7 +141,7 @@ function downloadCSV(content, filename) {
  */
 // Shared with the analytics dashboard so both views use identical permit outcomes.
 // eslint-disable-next-line react-refresh/only-export-components
-export function buildVisitRows({ fieldReports, subrecordsByCategory, permits }) {
+export function buildVisitRows({ fieldReports, subrecordsByCategory, permits, finance = [] }) {
   const visits = new Map()
 
   function upsert(key, patch, dateMs, visitType) {
@@ -181,8 +203,54 @@ export function buildVisitRows({ fieldReports, subrecordsByCategory, permits }) 
     if (latest == null || permitMs > latest) latestPermitMsByFileNumber.set(p.fileNumber, permitMs)
   }
 
+  // Aggregate finance records per registered facility.
+  const financeByFileNumber = new Map()
+  for (const rec of finance) {
+    if (!rec.fileNumber) continue
+    const amount = Number(rec.amount) || 0
+    const isPaid = (rec.payment_status ?? 'paid') !== 'unpaid'
+    const entry = financeByFileNumber.get(rec.fileNumber) ?? {
+      totalAmount: 0,
+      paidAmount: 0,
+      unpaidAmount: 0,
+      paidCount: 0,
+      unpaidCount: 0,
+      recordCount: 0,
+      paymentTypes: new Set(),
+    }
+    entry.totalAmount += amount
+    if (isPaid) {
+      entry.paidAmount += amount
+      entry.paidCount += 1
+    } else {
+      entry.unpaidAmount += amount
+      entry.unpaidCount += 1
+    }
+    entry.recordCount += 1
+    if (rec.payment_type) entry.paymentTypes.add(rec.payment_type)
+    financeByFileNumber.set(rec.fileNumber, entry)
+  }
+
   return Array.from(visits.values()).map((v) => {
-    const base = { ...v, visitTypes: Array.from(v.visitTypes).filter(Boolean) }
+    const fin = v.fileNumber ? financeByFileNumber.get(v.fileNumber) : null
+    const financeStatus = !fin || fin.recordCount === 0
+      ? 'none'
+      : fin.unpaidCount === 0
+        ? 'paid'
+        : fin.paidCount > 0
+          ? 'partial'
+          : 'unpaid'
+
+    const base = {
+      ...v,
+      visitTypes: Array.from(v.visitTypes).filter(Boolean),
+      financeStatus,
+      financeTotal: fin?.totalAmount ?? 0,
+      financePaid: fin?.paidAmount ?? 0,
+      financeUnpaid: fin?.unpaidAmount ?? 0,
+      financeCount: fin?.recordCount ?? 0,
+      paymentTypes: fin ? Array.from(fin.paymentTypes) : [],
+    }
     if (!base.fileNumber || !hasAnyPermit.has(base.fileNumber)) return { ...base, permitOutcome: 'no_permit' }
     const earliestMs = earliestPermitMsByFileNumber.get(base.fileNumber)
     if (earliestMs == null || base.firstVisitMs == null) return { ...base, permitOutcome: 'unknown_timing' }
@@ -207,6 +275,7 @@ export default function VisitReportsPage() {
   const [registeredFilter, setRegisteredFilter] = useState('')
   const [permitFilter,     setPermitFilter]     = useState('')
   const [reportedFilter,   setReportedFilter]   = useState('')
+  const [financeFilter,    setFinanceFilter]    = useState('')
   const [visitTypeFilter,  setVisitTypeFilter]  = useState('')
   const [dateFrom, setDateFrom] = useState(jan1ThisYear())
   const [dateTo,   setDateTo]   = useState('')
@@ -215,18 +284,20 @@ export default function VisitReportsPage() {
     async function load() {
       try {
         const facilityMap = await buildFacilityMap()
-        const [fieldReports, screenings, siteVerifications, monitoring, enforcement, permits] = await Promise.all([
+        const [fieldReports, screenings, siteVerifications, monitoring, enforcement, permits, finance] = await Promise.all([
           listFieldReports(),
           getCrossRecords('screenings', facilityMap),
           getCrossRecords('site_verifications', facilityMap),
           getCrossRecords('monitoring', facilityMap),
           getCrossRecords('enforcement', facilityMap),
           getCrossRecords('permits', facilityMap),
+          getCrossRecords('finance', facilityMap),
         ])
         const rows = buildVisitRows({
           fieldReports,
           subrecordsByCategory: { screenings, site_verifications: siteVerifications, monitoring, enforcement },
           permits,
+          finance,
         })
         setVisits(rows)
       } catch (err) {
@@ -252,6 +323,7 @@ export default function VisitReportsPage() {
       if (permitFilter && v.permitOutcome !== permitFilter) return false
       if (reportedFilter === 'reported'     && !v.reported) return false
       if (reportedFilter === 'not-reported' &&  v.reported) return false
+      if (financeFilter && v.financeStatus !== financeFilter) return false
       if (visitTypeFilter && !v.visitTypes.includes(visitTypeFilter)) return false
 
       if (search.trim()) {
@@ -264,7 +336,7 @@ export default function VisitReportsPage() {
       }
       return true
     })
-  }, [visits, search, sector, district, registeredFilter, permitFilter, reportedFilter, visitTypeFilter, dateFrom, dateTo])
+  }, [visits, search, sector, district, registeredFilter, permitFilter, reportedFilter, financeFilter, visitTypeFilter, dateFrom, dateTo])
 
   const summary = useMemo(() => ({
     visited:         filtered.length,
@@ -274,9 +346,11 @@ export default function VisitReportsPage() {
     renewalPending:  filtered.filter((v) => v.permitOutcome === 'before_visit').length,
     permitPending:   filtered.filter((v) => v.registered && v.permitOutcome === 'no_permit').length,
     unregistered:    filtered.filter((v) => !v.registered).length,
+    totalPaid:       filtered.reduce((sum, v) => sum + (v.financePaid || 0), 0),
+    totalUnpaid:     filtered.reduce((sum, v) => sum + (v.financeUnpaid || 0), 0),
   }), [filtered])
 
-  const hasFilter = search || sector || district || registeredFilter || permitFilter || reportedFilter || visitTypeFilter || dateTo || dateFrom !== jan1ThisYear()
+  const hasFilter = search || sector || district || registeredFilter || permitFilter || reportedFilter || financeFilter || visitTypeFilter || dateTo || dateFrom !== jan1ThisYear()
 
   return (
     <div className="page studio-skin">
@@ -311,7 +385,7 @@ export default function VisitReportsPage() {
               style={{ marginLeft: 'auto', fontSize: 12 }}
               onClick={() => {
                 setSearch(''); setSector(''); setDistrict('')
-                setRegisteredFilter(''); setPermitFilter(''); setReportedFilter(''); setVisitTypeFilter('')
+                setRegisteredFilter(''); setPermitFilter(''); setReportedFilter(''); setFinanceFilter(''); setVisitTypeFilter('')
                 setDateFrom(jan1ThisYear()); setDateTo('')
               }}
             >
@@ -380,6 +454,17 @@ export default function VisitReportsPage() {
           </div>
 
           <div className="form-group">
+            <label>Finance</label>
+            <select className="select" value={financeFilter} onChange={(e) => setFinanceFilter(e.target.value)}>
+              <option value="">All</option>
+              <option value="paid">Paid</option>
+              <option value="partial">Partially paid</option>
+              <option value="unpaid">Invoiced (unpaid)</option>
+              <option value="none">Not invoiced</option>
+            </select>
+          </div>
+
+          <div className="form-group">
             <label>Visited from</label>
             <input className="input" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
           </div>
@@ -428,6 +513,12 @@ export default function VisitReportsPage() {
           <div className="analytics-chip" style={{ background: '#f3f4f6', color: '#374151' }}>
             <span className="analytics-chip__num">{summary.unregistered}</span> Unregistered
           </div>
+          <div className="analytics-chip" style={{ background: '#ecfdf5', color: '#065f46' }}>
+            <span className="analytics-chip__num" style={{ fontSize: 15 }}>{formatGhs(summary.totalPaid)}</span> Paid
+          </div>
+          <div className="analytics-chip" style={{ background: '#fef9c3', color: '#854d0e' }}>
+            <span className="analytics-chip__num" style={{ fontSize: 15 }}>{formatGhs(summary.totalUnpaid)}</span> Unpaid
+          </div>
         </div>
       )}
 
@@ -453,6 +544,8 @@ export default function VisitReportsPage() {
                 <th>First Visit</th>
                 <th>Reported</th>
                 <th>Permit Outcome</th>
+                <th>Finance</th>
+                <th style={{ textAlign: 'right' }}>Amount (GHS)</th>
               </tr>
             </thead>
             <tbody>
@@ -504,6 +597,25 @@ export default function VisitReportsPage() {
                         <span className="record-badge" style={PERMIT_OUTCOME_COLORS[v.permitOutcome]}>
                           {PERMIT_OUTCOME_LABEL[v.permitOutcome]}
                         </span>
+                      </td>
+                      <td>
+                        <span className="record-badge" style={FINANCE_STATUS_COLORS[v.financeStatus]}>
+                          {FINANCE_STATUS_LABEL[v.financeStatus]}
+                        </span>
+                      </td>
+                      <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                        {v.financeCount > 0 ? (
+                          <div>
+                            <div style={{ fontWeight: 600, color: '#111827' }}>{formatGhs(v.financeTotal)}</div>
+                            {v.financeUnpaid > 0 && v.financePaid > 0 && (
+                              <div style={{ fontSize: 11, color: '#6b7280' }}>
+                                Paid {formatGhs(v.financePaid)} · Due {formatGhs(v.financeUnpaid)}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <span style={{ color: '#9ca3af' }}>—</span>
+                        )}
                       </td>
                     </tr>
                   )

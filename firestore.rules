@@ -217,7 +217,8 @@ service cloud.firestore {
     // In both cases only the signing fields change, the sheet must still be
     // pending, and it can only be marked approved once every signatory has
     // an entry.
-    function isTrcManager() { return isDirector() || isAdmin() || isIT(); }
+    // Area Head, Admin or I.T: TRC approvals, backups and recovery.
+    function isOfficeManager() { return isDirector() || isAdmin() || isIT(); }
 
     function trcSigningFieldsOnly() {
       return request.resource.data.diff(resource.data).affectedKeys()
@@ -231,8 +232,8 @@ service cloud.firestore {
 
     match /trc_approvals/{id} {
       allow read:   if isAuthed();
-      allow create: if isTrcManager() && request.resource.data.created_by == request.auth.uid;
-      allow update: if isTrcManager()
+      allow create: if isOfficeManager() && request.resource.data.created_by == request.auth.uid;
+      allow update: if isOfficeManager()
                     || (isAuthed() && trcSigningFieldsOnly()
                         && resource.data.mode == 'bulk'
                         && resource.data.officer_in_charge_uid == request.auth.uid)
@@ -240,7 +241,17 @@ service cloud.firestore {
                         && request.auth.uid in resource.data.signatory_uids
                         && request.resource.data.signatures.diff(resource.data.signatures).affectedKeys()
                              .hasOnly([request.auth.uid]));
-      allow delete: if isTrcManager();
+      allow delete: if isOfficeManager();
+    }
+
+    // ── Backup & recovery (written only by Cloud Functions) ───────
+    match /backups/{id} {
+      allow read:  if isOfficeManager();
+      allow write: if false;
+    }
+    match /deleted_records/{id} {
+      allow read:  if isOfficeManager();
+      allow write: if false;
     }
 
     // ── In-app notifications ─────────────────────────────────────

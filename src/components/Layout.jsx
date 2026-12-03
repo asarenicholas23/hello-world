@@ -13,7 +13,7 @@ import {
   Users, ClipboardList, Activity, CheckSquare,
   LogOut, Menu, X, Upload, Flag, BarChart2, TrendingUp,
   Briefcase, LayoutList, MessageSquare, GraduationCap, BellRing, Mail, Gauge,
-  WifiOff, RefreshCw, CheckCircle2, Clock, ChevronDown, Target, Calculator, FileSignature,
+  WifiOff, RefreshCw, CheckCircle2, Clock, ChevronDown, Target, Calculator, FileSignature, DatabaseBackup,
 } from 'lucide-react'
 
 // Nav is organised into labelled, collapsible groups so the sidebar stays
@@ -127,6 +127,11 @@ const IT_ADMIN_NAV = IT_NAV.map((group) => (
     : group
 ))
 
+// Only for Area Head, Admin and I.T (role or extra_roles) — added in Layout.
+const SYSTEM_NAV_GROUP = { section: 'System', items: [
+  { label: 'Backup & Recovery', icon: DatabaseBackup, path: '/backups' },
+]}
+
 const NAV_BY_ROLE = {
   director:          ADMIN_NAV,
   admin:             ADMIN_NAV,
@@ -157,7 +162,7 @@ const NAV_BY_ROLE = {
 // load — anything not the primary daily-use group. Persisted per-user once
 // they expand/collapse a section themselves (see NAV_STORAGE_KEY below).
 const DEFAULT_COLLAPSED_SECTIONS = [
-  'Staff', 'Staff & Attendance', 'Field Data', 'Communications', 'My Work', 'Community', 'Support',
+  'Staff', 'Staff & Attendance', 'Field Data', 'Communications', 'My Work', 'Community', 'Support', 'System',
 ]
 
 const NAV_STORAGE_KEY = 'epa_nav_collapsed_sections'
@@ -196,6 +201,7 @@ const PAGE_TITLE = {
   '/permits':            'Permits',
   '/permit-analytics':   'Permit Analytics',
   '/trc-approvals':      'TRC Approvals',
+  '/backups':            'Backup & Recovery',
   '/visit-reports':      'Visit Reports',
   '/finance':            'Finance',
   '/screening':          'Screening',
@@ -285,13 +291,16 @@ export default function Layout() {
       pushToast(`${title}${body ? ` — ${body}` : ''}`, 'success', 6000)
     })
   }, [pushToast])
-  const navItems = withoutNativeHidden(staff?.is_it
+  const baseNavItems = withoutNativeHidden(staff?.is_it
     ? (ADMIN_ROLES.has(staff?.role) ? IT_ADMIN_NAV : IT_NAV)
     : ADMIN_VIEW_ROLES.has(staff?.role)
       ? ADMIN_NAV
       : staff?.data_access
         ? DATA_ACCESS_NAV
         : (NAV_BY_ROLE[staff?.role] ?? []))
+  const navItems = (staff?.is_it || ADMIN_ROLES.has(staff?.role))
+    ? [...baseNavItems, SYSTEM_NAV_GROUP]
+    : baseNavItems
   const mobileTabItems = pickMobileTabs(navItems, staff?.is_it ? 'it' : staff?.role)
   const initials = staff?.name
     ?.split(' ')

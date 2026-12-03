@@ -3853,3 +3853,11 @@ body {
 .trc-sheet__table th, .trc-sheet__table td { border: 1px solid #333; padding: 4px 6px; text-align: left; vertical-align: middle; }
 .trc-sheet__sig { height: 36px; padding: 1px 4px !important; }
 .trc-sheet__sig img { max-height: 34px; max-width: 150px; object-fit: contain; display: block; }
+
+/* ── Backup & Recovery ───────────────────────────────────── */
+.backup-status { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border-left: 3px solid #16a34a; }
+.backup-status--warn { border-left-color: #f59e0b; }
+.backup-status__title { font-weight: 700; color: #111827; font-size: 14px; }
+.backup-browser { margin-top: 10px; padding-top: 10px; border-top: 1px dashed #e5e7eb; }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

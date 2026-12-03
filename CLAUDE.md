@@ -153,6 +153,8 @@ field_reports/{id}                    ← for unregistered facilities
 | `src/pages/TrcApproval*.jsx`  | TRC Approvals list (`/trc-approvals`), form, and sheet/sign page |
 | `src/components/tabs/DocumentsTab.jsx` | Facility Documents tab (TRC approval sheets for now) |
 | `functions/chatbot.js`        | Osei assistant: tool-calling over the records via OpenRouter |
+| `functions/backup/`           | Nightly backups, recycle bin, restore callables |
+| `scripts/restoreBackup.cjs`   | Whole-database restore from a backup file (dry run by default) |
 | `firestore.rules`             | Firestore security rules                 |
 | `DATA_MODEL.md`               | Full Firestore schema reference          |
 
@@ -200,6 +202,15 @@ node scripts/seed.cjs
 - Signatures come from `staff.signature_url` at the moment of signing; a missing one blocks signing with a message to upload it under My Profile.
 - Sheets linked to a facility show in that facility's **Documents** tab (new; more document types go there later). Print uses `src/utils/trcSheet.js`.
 - Rules: signatories may write only their own `signatures.{uid}`; status can become `approved` only when every signatory has an entry.
+
+## Backup & Recovery
+
+- Page `/backups` (sidebar "System" group) for Area Head, Admin and I.T (role or `extra_roles`). Code: `functions/backup/` and `src/pages/BackupsPage.jsx`.
+- `nightlyBackup` (1 am Africa/Accra) and the `backupNow` callable save every Firestore doc (all collections and sub-collections, except `backups`, `deleted_records`, `sms_dedup`) as gzipped JSON to Storage `backups/firestore/<id>.json.gz`, with a summary in `backups/<id>`. Timestamps etc. are encoded by `functions/backup/serialize.js`. Kept: nightly 30 days, 1st-of-month 1 year, manual 90 days (pruned by the nightly job).
+- Recycle bin: `binTopLevelDelete` / `binSubRecordDelete` copy every deleted doc (two path depths) to `deleted_records` with who deleted it; kept 90 days; `restoreDeleted` puts it back. Deleting a facility leaves its sub-collections, so restoring the facility doc brings them back.
+- `searchBackup` / `restoreFromBackup`: restore records (optionally with sub-records) from a snapshot; existing records are only replaced when the user confirms.
+- Whole-database restore: `node scripts/restoreBackup.cjs <file.json.gz> [--prefix path] [--write] [--overwrite]` (dry run by default; never deletes newer records).
+- Not covered: Storage files (photos, signatures, uploads). If a new nesting level deeper than `col/doc/sub/doc` is added, add a bin trigger for it.
 
 ## Revenue Forecast & Assistant
 

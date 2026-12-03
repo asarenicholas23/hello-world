@@ -43,6 +43,7 @@ import FeeCalculatorPage from './pages/FeeCalculatorPage'
 import TrcApprovalsPage from './pages/TrcApprovalsPage'
 import TrcApprovalForm from './pages/TrcApprovalForm'
 import TrcApprovalDetail from './pages/TrcApprovalDetail'
+import BackupsPage from './pages/BackupsPage'
 
 export default function App() {
   return (
@@ -115,6 +116,9 @@ export default function App() {
               <Route path="trc-approvals/new" element={<TrcApprovalForm />} />
               <Route path="trc-approvals/:id" element={<TrcApprovalDetail />} />
               <Route path="trc-approvals/:id/edit" element={<TrcApprovalForm />} />
+
+              {/* Backup & Recovery (Area Head, Admin, I.T) */}
+              <Route path="backups" element={<BackupsPage />} />
 
               {/* Top-level module overviews */}
               <Route path=":module" element={<CrossRecordsPage />} />

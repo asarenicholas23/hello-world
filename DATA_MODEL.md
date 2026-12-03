@@ -232,3 +232,32 @@ Notifications: `trc_signature_request` (each signatory, individual mode, and "Re
 
 #### `staff.extra_roles` (string[], optional)
 Roles whose access a staff member gets on top of `role`, e.g. `['admin', 'it']`. `role` stays their rank (profile, TRC sheets). Set by an admin on the Staff form ("Additional roles"); staff cannot change their own (firestore.rules). The app's `role` in AuthContext becomes the highest-access role held (director > admin > rank) and `isIT` is true when `it` is held.
+
+---
+
+### `backups/{id}` (top-level, written by Cloud Functions only)
+Summary of one database snapshot. `id` is the ISO time with `:`/`.` → `-`.
+```
+  file_path    string     — Storage path, backups/firestore/<id>.json.gz
+  created_at   timestamp
+  doc_count    number
+  size_bytes   number     — gzipped size
+  counts       map        — docs per collection path, e.g. { facilities: 668, "facilities/permits": 712 }
+  trigger      string     — 'scheduled' | 'manual'
+  by_uid / by_name        — who pressed "Back up now" (manual only)
+  duration_ms  number
+```
+
+### `deleted_records/{id}` (top-level, written by Cloud Functions only)
+Recycle bin: a copy of every deleted document, kept 90 days.
+```
+  path            string     — where it lived, e.g. facilities/CI42/permits/abc
+  collection      string     — last collection in the path
+  parent_path     string|null
+  label           string     — name / facility_name / permit_number…
+  data            map        — the document as it was
+  deleted_at      timestamp
+  deleted_by_uid  string|null
+  deleted_by_name string
+  deleted_via     string     — 'user' | 'service_account' | 'unknown'
+```

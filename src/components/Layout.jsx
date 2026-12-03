@@ -13,7 +13,7 @@ import {
   Users, ClipboardList, Activity, CheckSquare,
   LogOut, Menu, X, Upload, Flag, BarChart2, TrendingUp,
   Briefcase, LayoutList, MessageSquare, GraduationCap, BellRing, Mail, Gauge,
-  WifiOff, RefreshCw, CheckCircle2, Clock, ChevronDown, Target, Calculator,
+  WifiOff, RefreshCw, CheckCircle2, Clock, ChevronDown, Target, Calculator, FileSignature,
 } from 'lucide-react'
 
 // Nav is organised into labelled, collapsible groups so the sidebar stays
@@ -27,6 +27,7 @@ const ADMIN_NAV = [
     { label: 'Facilities',       icon: Building2,       path: '/facilities' },
     { label: 'Permits',          icon: FileText,        path: '/permits' },
     { label: 'Permit Analytics', icon: BarChart2,       path: '/permit-analytics' },
+    { label: 'TRC Approvals',    icon: FileSignature,   path: '/trc-approvals' },
     { label: 'Finance',          icon: Banknote,        path: '/finance' },
     { label: 'Fee Calculator',   icon: Calculator,      path: '/fee-calculator' },
   ]},
@@ -62,6 +63,7 @@ const FIELD_NAV = [
   ]},
   { section: 'My Work', items: [
     { label: 'My Assignments',    icon: Briefcase,       path: '/my-assignments' },
+    { label: 'TRC Approvals',     icon: FileSignature,   path: '/trc-approvals' },
   ]},
   { section: 'Community', items: [
     { label: 'Complaints',        icon: MessageSquare,   path: '/complaints' },
@@ -94,6 +96,7 @@ const IT_NAV = [
     { label: 'Facilities',       icon: Building2,       path: '/facilities' },
     { label: 'Permits',          icon: FileText,        path: '/permits' },
     { label: 'Permit Analytics', icon: BarChart2,       path: '/permit-analytics' },
+    { label: 'TRC Approvals',    icon: FileSignature,   path: '/trc-approvals' },
     { label: 'Finance',          icon: Banknote,        path: '/finance' },
     { label: 'Fee Calculator',   icon: Calculator,      path: '/fee-calculator' },
   ]},
@@ -184,6 +187,7 @@ const PAGE_TITLE = {
   '/facilities':         'Facilities',
   '/permits':            'Permits',
   '/permit-analytics':   'Permit Analytics',
+  '/trc-approvals':      'TRC Approvals',
   '/visit-reports':      'Visit Reports',
   '/finance':            'Finance',
   '/screening':          'Screening',
@@ -212,6 +216,7 @@ function usePageTitle() {
   if (pathname.endsWith('/new')) return 'New Record'
   if (pathname.startsWith('/facilities/')) return 'Facility Detail'
   if (pathname.startsWith('/staff/')) return 'Edit Staff'
+  if (pathname.startsWith('/trc-approvals/')) return 'TRC Approval'
   return 'EPA Permit'
 }
 

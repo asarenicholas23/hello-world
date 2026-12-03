@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Bell, CheckCheck, Building2, Briefcase, ClipboardList } from 'lucide-react'
+import { Bell, CheckCheck, Building2, Briefcase, ClipboardList, FileSignature } from 'lucide-react'
 import { subscribeNotifications, markRead, markAllRead } from '../firebase/notifications'
 import { facilityPath } from '../utils/fileNumbers'
 
@@ -23,6 +23,9 @@ const TYPE_ICONS = {
   task_submitted: ClipboardList,
   task_changes_requested: ClipboardList,
   task_approved: ClipboardList,
+  trc_signature_request: FileSignature,
+  trc_bulk_request: FileSignature,
+  trc_approved: FileSignature,
 }
 
 // Which task action screen a task-related notification should open
@@ -59,7 +62,9 @@ export default function NotificationBell({ uid }) {
   async function handleClick(n) {
     if (!n.read) await markRead(n.id)
     setOpen(false)
-    if (n.metadata?.taskId) {
+    if (n.metadata?.trcApprovalId) {
+      navigate(`/trc-approvals/${n.metadata.trcApprovalId}`)
+    } else if (n.metadata?.taskId) {
       navigate(`/tasks/${n.metadata.taskId}/${TASK_NOTIF_ROUTE[n.type] ?? 'review'}`)
     } else if (n.metadata?.fileNumber) {
       navigate(facilityPath(n.metadata.fileNumber))

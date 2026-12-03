@@ -21,6 +21,9 @@ const TYPE_SUBJECTS = {
   task_submitted:              'Task Submitted for Review',
   task_changes_requested:      'Task — Changes Requested',
   task_approved:               'Task Approved',
+  trc_signature_request:       'TRC Approval — Your Signature Is Requested',
+  trc_bulk_request:            'TRC Approval — Officer in Charge',
+  trc_approved:                'TRC Approval — Complete',
 }
 
 function buildHtml(message) {

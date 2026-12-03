@@ -22,6 +22,7 @@ import SiteVerificationsTab from '../components/tabs/SiteVerificationsTab'
 import MonitoringTab from '../components/tabs/MonitoringTab'
 import MonitoringReportsTab from '../components/tabs/MonitoringReportsTab'
 import EnforcementTab from '../components/tabs/EnforcementTab'
+import DocumentsTab from '../components/tabs/DocumentsTab'
 import FacilityComplianceCard from '../components/FacilityComplianceCard'
 import ScheduleModal from '../components/ScheduleModal'
 import { decodeFileNumberParam, facilityPath } from '../utils/fileNumbers'
@@ -35,6 +36,7 @@ const SUB_RECORD_TABS = [
   { key: 'monitoring',         label: 'Monitoring',         icon: Activity },
   { key: 'monitoring_reports', label: 'Reports',            icon: FileCheck },
   { key: 'enforcement',        label: 'Enforcement',        icon: ShieldAlert },
+  { key: 'documents',          label: 'Documents',          icon: FileSignature },
 ]
 
 const ACTION_LABELS = {
@@ -394,6 +396,7 @@ export default function FacilityDetail() {
           {activeTab === 'monitoring'         && <MonitoringTab        fileNumber={fileNumber} role={role} dataAccess={dataAccess} />}
           {activeTab === 'monitoring_reports' && <MonitoringReportsTab fileNumber={fileNumber} facilityName={facility.name} />}
           {activeTab === 'enforcement'        && <EnforcementTab       fileNumber={fileNumber} role={role} dataAccess={dataAccess} />}
+          {activeTab === 'documents'          && <DocumentsTab         fileNumber={fileNumber} />}
         </div>
       </div>
 

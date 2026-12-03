@@ -204,3 +204,28 @@ One workflow case per permit. The document ID is the related permit document ID.
 | KMA  | Kumasi Metro    |
 | EJI  | Ejisu           |
 | OBU  | Obuasi          |
+
+---
+
+### `trc_approvals/{id}` (top-level)
+Internal EIA Technical Committee (TRC) approval sheet. Signed with the officers' saved e-signatures (`staff.signature_url`); nobody draws a new one.
+
+```
+  facility_file_number  string|null — set when the facility is in the app (shows in its Documents tab); null for a typed-in facility
+  facility_name         string
+  proponent             string
+  address               string
+  location              string
+  undertaking           string
+  meeting_date          string      — 'YYYY-MM-DD' printed as DATE; blank → completed_at
+  mode                  string      — 'bulk' (Approve all by a manager or the officer in charge) | 'individual' (each officer signs)
+  officer_in_charge_uid string|null
+  officer_in_charge_name string
+  signatories           array       — [{ uid, name, rank }] in committee order, fixed at creation
+  signatory_uids        string[]
+  signatures            map         — { [uid]: { signed_at, signature_url, via: 'self'|'bulk', applied_by_uid, applied_by_name } }
+  status                string      — 'pending' | 'approved' | 'cancelled'
+  completed_at          timestamp   — when the last signature went on
+  created_by / created_by_name / created_at / updated_at
+```
+Notifications: `trc_signature_request` (each signatory, individual mode, and "Remind unsigned"), `trc_bulk_request` (officer in charge, bulk mode), `trc_approved` (creator + officer in charge), all with `metadata.trcApprovalId`.

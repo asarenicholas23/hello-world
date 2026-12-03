@@ -149,6 +149,9 @@ field_reports/{id}                    ← for unregistered facilities
 | `src/utils/revenueForecast.js` | Fee estimates per facility + revenue forecast (renewals, backlog, unpaid, new) |
 | `src/utils/capacity.js`       | Reads rooms/beds/bags/tank litres etc. from screenings and site verifications |
 | `src/components/ActFinancePanel.jsx` | "Possible finance from Act 1080" (collapsed) on the facility Finance tab |
+| `src/firebase/trcApprovals.js` | TRC (EIA Technical Committee) approval sheets: create, sign, approve all, notify |
+| `src/pages/TrcApproval*.jsx`  | TRC Approvals list (`/trc-approvals`), form, and sheet/sign page |
+| `src/components/tabs/DocumentsTab.jsx` | Facility Documents tab (TRC approval sheets for now) |
 | `functions/chatbot.js`        | Osei assistant: tool-calling over the records via OpenRouter |
 | `firestore.rules`             | Firestore security rules                 |
 | `DATA_MODEL.md`               | Full Firestore schema reference          |
@@ -189,6 +192,14 @@ node scripts/seed.cjs
 - Full notes: `docs/fee-calculator/README.md`.
 
 ---
+
+## TRC Approvals
+
+- Sidebar tab "TRC Approvals" (`/trc-approvals`) for officers, admin and I.T; finance staff are not on the committee. Area Head (`director`), Admin and I.T set up a sheet: facility from the app or typed in, which officers sign, and the mode.
+- Modes: **bulk**: a manager, or the officer in charge (who gets notified), presses "Approve all" and every chosen officer's saved e-signature is applied. **individual**: each signatory gets a notification (in-app, push, email) and presses "Sign". Managers can "Approve all" in either mode and "Remind unsigned".
+- Signatures come from `staff.signature_url` at the moment of signing; a missing one blocks signing with a message to upload it under My Profile.
+- Sheets linked to a facility show in that facility's **Documents** tab (new; more document types go there later). Print uses `src/utils/trcSheet.js`.
+- Rules: signatories may write only their own `signatures.{uid}`; status can become `approved` only when every signatory has an entry.
 
 ## Revenue Forecast & Assistant
 

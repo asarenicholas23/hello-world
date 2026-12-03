@@ -108,7 +108,7 @@ function BinTab() {
               </div>
               <div className="cross-record__body" style={{ justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
                 <span className="cross-record__meta">
-                  Deleted {fmtWhen(r.deleted_at)} by {r.deleted_by_name || (r.deleted_via === 'user' ? 'a staff member' : 'the system')}
+                  Deleted {fmtWhen(r.deleted_at)} by {r.deleted_by_name || (r.deleted_via === 'api_key' ? 'a staff member' : 'the system')}
                 </span>
                 <button className="btn btn--primary btn--xs" onClick={() => handleRestore(r)} disabled={busyId === r.id}>
                   <RotateCcw size={12} /> {busyId === r.id ? 'Restoring…' : 'Restore'}

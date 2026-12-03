@@ -166,9 +166,15 @@ async function binDeleted(event) {
   const top = path.split('/')[0]
   if (SKIP_COLLECTIONS.has(top) || top === 'notifications') return
 
+  // App users arrive as authType 'api_key'; authId is their Auth UID when
+  // Firestore provides it, so match it against the staff list.
   let deletedByName = ''
-  const uid = event.authType === 'user' ? event.authId : null
-  if (uid) deletedByName = (await getFirestore().doc(`staff/${uid}`).get()).data()?.name ?? ''
+  let uid = null
+  if (event.authId && !event.authId.includes('/') && !event.authId.includes('@')) {
+    const staff = await getFirestore().doc(`staff/${event.authId}`).get()
+    if (staff.exists) { uid = event.authId; deletedByName = staff.data().name ?? '' }
+  }
+  console.log(`[bin] ${path} authType=${event.authType} authId=${event.authId ?? '-'}`)
 
   const parts = path.split('/')
   await getFirestore().collection('deleted_records').add({

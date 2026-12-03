@@ -55,7 +55,7 @@ export async function uploadStaffSignature(uid, file) {
 
 export async function createStaff(
   { name, email, password, role, phone, designation, qualification,
-    date_of_appointment, date_of_birth, address, staff_id, data_access },
+    date_of_appointment, date_of_birth, address, staff_id, data_access, extra_roles },
   createdBy,
 ) {
   const secondaryAuth = getSecondaryAuth()
@@ -72,6 +72,7 @@ export async function createStaff(
     role,
     role_level:          ROLE_LEVEL[role] ?? null,
     data_access:         Boolean(data_access),
+    extra_roles:         (extra_roles ?? []).filter((r) => r !== role),
     phone:               phone ?? '',
     designation:         designation ?? '',
     qualification:       qualification ?? '',
@@ -86,7 +87,7 @@ export async function createStaff(
   return user.uid
 }
 
-export async function updateStaff(uid, { name, role, phone, designation, qualification, date_of_appointment, date_of_birth, address, notification_email, picture_url, signature_url, staff_id, data_access }) {
+export async function updateStaff(uid, { name, role, phone, designation, qualification, date_of_appointment, date_of_birth, address, notification_email, picture_url, signature_url, staff_id, data_access, extra_roles }) {
   const data = {
     name,
     role,
@@ -102,6 +103,7 @@ export async function updateStaff(uid, { name, role, phone, designation, qualifi
     staff_id:            staff_id ?? '',
     updated_at:          serverTimestamp(),
   }
+  if (extra_roles !== undefined) data.extra_roles = extra_roles.filter((r) => r !== role)
   if (picture_url !== undefined) data.picture_url = picture_url
   if (signature_url !== undefined) data.signature_url = signature_url
   await updateDoc(doc(db, 'staff', uid), data)

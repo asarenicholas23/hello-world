@@ -229,3 +229,6 @@ Internal EIA Technical Committee (TRC) approval sheet. Signed with the officers'
   created_by / created_by_name / created_at / updated_at
 ```
 Notifications: `trc_signature_request` (each signatory, individual mode, and "Remind unsigned"), `trc_bulk_request` (officer in charge, bulk mode), `trc_approved` (creator + officer in charge), all with `metadata.trcApprovalId`.
+
+#### `staff.extra_roles` (string[], optional)
+Roles whose access a staff member gets on top of `role`, e.g. `['admin', 'it']`. `role` stays their rank (profile, TRC sheets). Set by an admin on the Staff form ("Additional roles"); staff cannot change their own (firestore.rules). The app's `role` in AuthContext becomes the highest-access role held (director > admin > rank) and `isIT` is true when `it` is held.

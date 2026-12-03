@@ -9,8 +9,15 @@ const EMPTY = {
   name: '', email: '', password: '', role: 'officer', phone: '',
   designation: '', qualification: '',
   date_of_appointment: '', date_of_birth: '', address: '',
-  notification_email: '', staff_id: '', data_access: false,
+  notification_email: '', staff_id: '', data_access: false, extra_roles: [],
 }
+
+// Roles that can be granted on top of someone's rank (staff.extra_roles).
+const EXTRA_ROLE_OPTIONS = [
+  { value: 'it',       label: 'I.T' },
+  { value: 'admin',    label: 'Administrator' },
+  { value: 'director', label: 'Area Head' },
+]
 
 export default function StaffForm() {
   const { uid }  = useParams()
@@ -49,6 +56,7 @@ export default function StaffForm() {
           notification_email:  data.notification_email ?? '',
           staff_id:            data.staff_id ?? '',
           data_access:         data.data_access ?? false,
+          extra_roles:         data.extra_roles ?? [],
         })
         setExistingPhotoUrl(data.picture_url ?? '')
         setExistingSignatureUrl(data.signature_url ?? '')
@@ -281,6 +289,28 @@ export default function StaffForm() {
             Grants full record-editing rights, reports/analytics, and SMS/Email tools across all facilities —
             on top of whatever their Role above already allows — without changing their Role. Does not grant
             staff account management or deletions; those still require Admin/Director.
+          </span>
+        </div>
+
+        <div className="form-group">
+          <label className="form-label">Additional roles</label>
+          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+            {EXTRA_ROLE_OPTIONS.filter((r) => r.value !== form.role).map((r) => (
+              <label key={r.value} style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13 }}>
+                <input
+                  type="checkbox"
+                  checked={form.extra_roles.includes(r.value)}
+                  onChange={(e) => set('extra_roles', e.target.checked
+                    ? [...form.extra_roles, r.value]
+                    : form.extra_roles.filter((v) => v !== r.value))}
+                />
+                {r.label}
+              </label>
+            ))}
+          </div>
+          <span className="form-hint">
+            Gives this person that role's access as well, while their Role above stays their rank
+            (shown on their profile and printed on TRC approval sheets).
           </span>
         </div>
 

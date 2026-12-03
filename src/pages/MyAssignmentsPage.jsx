@@ -175,7 +175,7 @@ export default function MyAssignmentsPage() {
           <Briefcase size={20} className="page-header__icon" />
           <div>
             <h1 className="page-title">My Assignments</h1>
-            <p className="page-subtitle">{staff?.name} · {ROLE_LABEL[staff?.role] ?? staff?.role}</p>
+            <p className="page-subtitle">{staff?.name} · {ROLE_LABEL[staff?.rank_role] ?? staff?.rank_role}</p>
           </div>
         </div>
       </div>

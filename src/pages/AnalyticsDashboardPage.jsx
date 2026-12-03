@@ -242,8 +242,8 @@ function download(content, filename, type = 'text/plain') {
 
 export default function AnalyticsDashboardPage() {
   const navigate = useNavigate()
-  const { role } = useAuth()
-  const canView = role === 'it'
+  const { isIT } = useAuth()
+  const canView = isIT
 
   const [facilities, setFacilities] = useState([])
   const [records, setRecords] = useState({ finance: [], permits: [], enforcement: [], education: [], monitoring: [], walkIns: [], enforcementVisits: [], visitOutcomes: [], screenings: [], siteVerifications: [], feeTable: null })

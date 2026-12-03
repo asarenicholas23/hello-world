@@ -13,7 +13,7 @@ import Spinner from '../Spinner'
 
 export default function DocumentsTab({ fileNumber }) {
   const navigate = useNavigate()
-  const { role } = useAuth()
+  const { role, isIT } = useAuth()
   const [approvals, setApprovals] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -42,7 +42,7 @@ export default function DocumentsTab({ fileNumber }) {
         <div className="form-section-title" style={{ margin: 0 }}>
           <FileSignature size={14} /> TRC approval sheets
         </div>
-        {TRC_MANAGER_ROLES.has(role) && (
+        {(TRC_MANAGER_ROLES.has(role) || isIT) && (
           <button className="btn btn--primary btn--sm" onClick={() => navigate(`/trc-approvals/new?facility=${encodeURIComponent(fileNumber)}`)}>
             <Plus size={14} /> New TRC approval
           </button>

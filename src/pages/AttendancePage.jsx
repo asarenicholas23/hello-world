@@ -36,7 +36,7 @@ function weekdaysInRange(from, to) {
 }
 
 export default function AttendancePage() {
-  const { role } = useAuth()
+  const { isIT } = useAuth()
   const navigate = useNavigate()
 
   const [rows, setRows]     = useState([])
@@ -51,7 +51,7 @@ export default function AttendancePage() {
   const [staffFilter, setStaffFilter] = useState('')
   const [onlyIssues, setOnlyIssues]   = useState(false)
 
-  const canView = role === 'it'
+  const canView = isIT
 
   useEffect(() => {
     if (!canView) return

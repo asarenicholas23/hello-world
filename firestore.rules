@@ -11,14 +11,21 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role;
     }
 
-    function isDirector()         { return isAuthed() && staffRole() == 'director'; }
-    function isAdmin()            { return isAuthed() && staffRole() == 'admin'; }
-    function isSeniorOfficer()    { return isAuthed() && staffRole() == 'senior_officer'; }
-    function isOfficer()          { return isAuthed() && staffRole() == 'officer'; }
-    function isAssistantOfficer() { return isAuthed() && staffRole() == 'assistant_officer'; }
-    function isJuniorOfficer()    { return isAuthed() && staffRole() == 'junior_officer'; }
-    function isFinance()          { return isAuthed() && staffRole() == 'finance'; }
-    function isIT()               { return isAuthed() && staffRole() == 'it'; }
+    // `role` is the staff member's rank; `extra_roles` (set only by an admin)
+    // grants other roles' access on top of it.
+    function hasRole(r) {
+      return isAuthed() && (staffRole() == r
+        || r in get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.get('extra_roles', []));
+    }
+
+    function isDirector()         { return hasRole('director'); }
+    function isAdmin()            { return hasRole('admin'); }
+    function isSeniorOfficer()    { return hasRole('senior_officer'); }
+    function isOfficer()          { return hasRole('officer'); }
+    function isAssistantOfficer() { return hasRole('assistant_officer'); }
+    function isJuniorOfficer()    { return hasRole('junior_officer'); }
+    function isFinance()          { return hasRole('finance'); }
+    function isIT()               { return hasRole('it'); }
 
     // Any role that does field work
     function isFieldRole() {
@@ -51,7 +58,8 @@ service cloud.firestore {
                                     && request.resource.data.role       == resource.data.role
                                     && request.resource.data.system_id  == resource.data.system_id
                                     && request.resource.data.role_level == resource.data.role_level
-                                    && request.resource.data.get('data_access', false) == resource.data.get('data_access', false));
+                                    && request.resource.data.get('data_access', false) == resource.data.get('data_access', false)
+                                    && request.resource.data.get('extra_roles', []) == resource.data.get('extra_roles', []));
     }
 
     // ── Counters ───────────────────────────────────────────────

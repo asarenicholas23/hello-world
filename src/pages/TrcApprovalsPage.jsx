@@ -9,8 +9,8 @@ import Spinner from '../components/Spinner'
 
 export default function TrcApprovalsPage() {
   const navigate = useNavigate()
-  const { user, role } = useAuth()
-  const isManager = TRC_MANAGER_ROLES.has(role)
+  const { user, role, isIT } = useAuth()
+  const isManager = (TRC_MANAGER_ROLES.has(role) || isIT)
 
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)

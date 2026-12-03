@@ -26,6 +26,7 @@ service firebase.storage {
     let path = /databases/(default)/documents/staff/$(request.auth.uid);
     return firestore.exists(path) && (
       firestore.get(path).data.get('role', '') in ['admin', 'director']
+      || firestore.get(path).data.get('extra_roles', []).hasAny(['admin', 'director'])
       || firestore.get(path).data.get('data_access', false) == true);
   }
 }

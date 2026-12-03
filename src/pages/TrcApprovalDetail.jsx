@@ -18,7 +18,7 @@ import Spinner from '../components/Spinner'
 export default function TrcApprovalDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { user, staff, role } = useAuth()
+  const { user, staff, role, isIT } = useAuth()
   const sheetRef = useRef(null)
 
   const [a, setA] = useState(null)
@@ -41,7 +41,7 @@ export default function TrcApprovalDetail() {
   if (!a) return <div className="page"><div className="login-error">{error}</div></div>
 
   const actor = { uid: user.uid, name: staff?.name }
-  const isManager = TRC_MANAGER_ROLES.has(role)
+  const isManager = (TRC_MANAGER_ROLES.has(role) || isIT)
   const isOic = a.officer_in_charge_uid === user.uid
   const pending = a.status === 'pending'
   const iAmSignatory = a.signatory_uids.includes(user.uid)

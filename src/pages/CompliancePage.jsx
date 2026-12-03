@@ -11,8 +11,8 @@ import Spinner from '../components/Spinner'
 
 export default function CompliancePage() {
   const navigate = useNavigate()
-  const { role, dataAccess } = useAuth()
-  const canView = hasFullDataAccess(role, dataAccess) || role === 'it'
+  const { role, dataAccess, isIT } = useAuth()
+  const canView = hasFullDataAccess(role, dataAccess) || isIT
 
   const [rows, setRows] = useState(null)
   const [error, setError] = useState('')

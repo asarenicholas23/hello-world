@@ -60,7 +60,7 @@ const CARDS_BY_ROLE = {
 }
 
 export default function Home() {
-  const { user, staff, role, dataAccess } = useAuth()
+  const { user, staff, role, dataAccess, isIT } = useAuth()
   const navigate = useNavigate()
   const cards = dataAccess && !ADMIN_VIEW_ROLES.has(role) ? DATA_ACCESS_CARDS : (CARDS_BY_ROLE[role] ?? [])
 
@@ -92,7 +92,7 @@ export default function Home() {
     if (hasFullDataAccess(role, dataAccess) || role === 'finance') {
       getFinanceStats(activeFrom, activeTo).then(setFinanceStats).catch(() => {})
     }
-    if (hasFullDataAccess(role, dataAccess) || role === 'it') {
+    if (hasFullDataAccess(role, dataAccess) || isIT) {
       getMonitoringComplianceRows()
         .then((r) => setComplianceRows(facilityComplianceRows(r)))
         .catch(() => {})
@@ -100,7 +100,7 @@ export default function Home() {
     if (user?.uid && role !== 'finance') {
       getMyActivityStats(user.uid, activeFrom, activeTo).then(setMyStats).catch(() => {})
     }
-  }, [role, dataAccess, user?.uid, activeFrom, activeTo])
+  }, [role, dataAccess, isIT, user?.uid, activeFrom, activeTo])
 
   const sectorMax = stats
     ? Math.max(...Object.values(stats.bySector), 1)
@@ -116,13 +116,13 @@ export default function Home() {
         <div className="home-welcome__greeting">Welcome back</div>
         <div className="home-welcome__name">{staff?.name}</div>
         <div className="home-welcome__meta">
-          <span className="home-welcome__badge">{ROLE_LABEL[role] ?? role}</span>
+          <span className="home-welcome__badge">{ROLE_LABEL[staff?.rank_role ?? role] ?? role}</span>
           {staff?.staff_id && <span className="home-welcome__badge">{staff.staff_id}</span>}
           {staff?.designation && <span className="home-welcome__badge">{staff.designation}</span>}
         </div>
       </div>
 
-      {role === 'it' && <ClockInOutCard />}
+      {isIT && <ClockInOutCard />}
 
       {/* ── Date range filter ───────────────────────────── */}
       {(showMyActivity || showFinanceOverview) && (
@@ -404,7 +404,7 @@ export default function Home() {
       )}
 
       {/* ── Compliance scorecard entry ─────────────────────── */}
-      {(hasFullDataAccess(role, dataAccess) || role === 'it') && complianceRows?.length > 0 && (
+      {(hasFullDataAccess(role, dataAccess) || isIT) && complianceRows?.length > 0 && (
         <ComplianceMiniCard rows={complianceRows} onClick={() => navigate('/compliance')} />
       )}
 

@@ -20,8 +20,8 @@ function monthStart() {
 }
 
 export default function MyAttendancePage() {
-  const { user, staff, role } = useAuth()
-  const canView = role === 'it'
+  const { user, staff, isIT } = useAuth()
+  const canView = isIT
 
   const [rows, setRows]       = useState([])
   const [loading, setLoading] = useState(true)
@@ -64,7 +64,7 @@ export default function MyAttendancePage() {
           <Clock size={20} className="page-header__icon" />
           <div>
             <h1 className="page-title">My Attendance</h1>
-            <p className="page-subtitle">{staff?.name} · {ROLE_LABEL[staff?.role] ?? staff?.role}</p>
+            <p className="page-subtitle">{staff?.name} · {ROLE_LABEL[staff?.rank_role] ?? staff?.rank_role}</p>
           </div>
         </div>
       </div>

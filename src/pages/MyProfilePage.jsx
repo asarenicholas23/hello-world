@@ -259,7 +259,7 @@ export default function MyProfilePage() {
             className="staff-role-badge"
             style={{ background: meta.bg, color: meta.color, marginBottom: 8, display: 'inline-flex' }}
           >
-            {ROLE_LABEL[role] ?? role}
+            {ROLE_LABEL[staff?.rank_role ?? role] ?? role}
           </span>
           {staff.designation && (
             <div style={{ fontSize: 13, color: '#374151', marginBottom: 6 }}>{staff.designation}</div>

@@ -3,7 +3,7 @@ import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { Capacitor } from '@capacitor/core'
 import { useAuth } from '../context/AuthContext'
 import { useSync } from '../context/SyncContext'
-import { ADMIN_VIEW_ROLES, ROLE_LABEL } from '../data/constants'
+import { ADMIN_ROLES, ADMIN_VIEW_ROLES, ROLE_LABEL } from '../data/constants'
 import NotificationBell from './NotificationBell'
 import ChatWidget from './ChatWidget'
 import epaLogo from '../assets/epa-logo-1-removebg-preview.png'
@@ -118,6 +118,14 @@ const IT_NAV = [
     { label: 'Chat with Osei',   icon: MessageSquare,   path: '/chat' },
   ]},
 ]
+
+// I.T who also hold Admin/Area Head access (via `extra_roles`): the I.T menu
+// plus staff account management.
+const IT_ADMIN_NAV = IT_NAV.map((group) => (
+  group.section === 'Staff & Attendance'
+    ? { ...group, items: [{ label: 'Staff', icon: Users, path: '/staff' }, ...group.items] }
+    : group
+))
 
 const NAV_BY_ROLE = {
   director:          ADMIN_NAV,
@@ -277,14 +285,14 @@ export default function Layout() {
       pushToast(`${title}${body ? ` — ${body}` : ''}`, 'success', 6000)
     })
   }, [pushToast])
-  const navItems = withoutNativeHidden(staff?.role === 'it'
-    ? IT_NAV
+  const navItems = withoutNativeHidden(staff?.is_it
+    ? (ADMIN_ROLES.has(staff?.role) ? IT_ADMIN_NAV : IT_NAV)
     : ADMIN_VIEW_ROLES.has(staff?.role)
       ? ADMIN_NAV
       : staff?.data_access
         ? DATA_ACCESS_NAV
         : (NAV_BY_ROLE[staff?.role] ?? []))
-  const mobileTabItems = pickMobileTabs(navItems, staff?.role)
+  const mobileTabItems = pickMobileTabs(navItems, staff?.is_it ? 'it' : staff?.role)
   const initials = staff?.name
     ?.split(' ')
     .map((n) => n[0])
@@ -368,7 +376,7 @@ export default function Layout() {
             >
               <span className="officer-name">{staff?.name}</span>
               <span className="officer-role">
-                {ROLE_LABEL[staff?.role] ?? staff?.role}{staff?.staff_id ? ` · ${staff.staff_id}` : ''}
+                {ROLE_LABEL[staff?.rank_role] ?? staff?.rank_role}{staff?.staff_id ? ` · ${staff.staff_id}` : ''}
               </span>
             </div>
             <button
@@ -407,7 +415,7 @@ export default function Layout() {
               fontSize: 11,
             }}
           >
-            {(ROLE_LABEL[staff?.role] ?? staff?.role ?? '').toUpperCase()}
+            {(ROLE_LABEL[staff?.rank_role] ?? staff?.rank_role ?? '').toUpperCase()}
           </span>
         </div>
 

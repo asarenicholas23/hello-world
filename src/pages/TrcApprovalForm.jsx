@@ -32,7 +32,7 @@ export default function TrcApprovalForm() {
   const isEdit = Boolean(id)
   const [params] = useSearchParams()
   const navigate = useNavigate()
-  const { user, staff, role } = useAuth()
+  const { user, staff, role, isIT } = useAuth()
 
   const [form, setForm] = useState(EMPTY)
   const [staffList, setStaffList] = useState([])
@@ -130,7 +130,7 @@ export default function TrcApprovalForm() {
     }
   }
 
-  if (!TRC_MANAGER_ROLES.has(role)) {
+  if (!(TRC_MANAGER_ROLES.has(role) || isIT)) {
     return <div className="page"><div className="empty-state">Only the Area Head, Administrator or I.T can set up TRC approvals.</div></div>
   }
   if (loading) return <div className="page"><Spinner /></div>

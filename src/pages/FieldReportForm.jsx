@@ -7,7 +7,7 @@ import { useGPS } from '../hooks/useGPS'
 import { createFieldReport, getFieldReport, updateFieldReport } from '../firebase/fieldReports'
 import { createSubRecord, updateSubRecord, deleteSubRecord } from '../firebase/subrecords'
 import { inputToTs, tsToInput } from '../utils/records'
-import { SECTORS, DISTRICTS, ENFORCEMENT_ACTIONS, ADMIN_ROLES, hasFullDataAccess } from '../data/constants'
+import { SECTORS, DISTRICTS, enforcementActionOptions, ADMIN_ROLES, hasFullDataAccess } from '../data/constants'
 import PhotoCapture from '../components/PhotoCapture'
 import GPSField from '../components/GPSField'
 
@@ -676,7 +676,7 @@ export default function FieldReportForm() {
                   <label>Action Taken <span style={{ color: '#ef4444' }}>*</span></label>
                   <select className="select" name="action_taken" value={formData.action_taken} onChange={handleChange}>
                     <option value="">Select action…</option>
-                    {ENFORCEMENT_ACTIONS.map((a) => (
+                    {enforcementActionOptions(formData.action_taken).map((a) => (
                       <option key={a.value} value={a.value}>{a.label}</option>
                     ))}
                   </select>

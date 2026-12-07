@@ -7,6 +7,14 @@ const { getAuth } = require('firebase-admin/auth')
 const { OpenAI } = require('openai')
 const feeTable = require('./shared/act1080Fees.json')
 
+// Labels for stored enforcement action values (keep in step with
+// ENFORCEMENT_ACTIONS in src/data/constants.js).
+const ENFORCEMENT_ACTION_LABEL = {
+  notice: 'Enforcement Notice Served', one_week_notice: 'One Week Notice Served',
+  closure_notice: 'Closure Notice Served', closed_down: 'Closed Down',
+  warning: 'Warning', fine: 'Fine', closure: 'Closure Order', other: 'Other',
+}
+
 const openrouterKey = functions.params.defineSecret('OPENROUTER_KEY')
 
 // OpenRouter model id (Claude Sonnet 5.5: $2 / $10 per million tokens in / out, Nov 2026).
@@ -274,7 +282,7 @@ async function get_facility(data, args) {
     screenings: sortByDate(data.screeningsByFile.get(file)).slice(0, 3).map((s) => clean({ date: day(s.date ?? s.created_at), capacity: s.capacity, officer: s.officer_name, notes: s.notes })),
     site_verifications: sortByDate(data.siteVerificationsByFile.get(file)).slice(0, 3).map((s) => clean({ date: day(s.date ?? s.created_at), officer: s.officer_name, notes: s.notes })),
     monitoring_visits: (data.monitoringByFile.get(file) ?? []).length,
-    enforcement: sortByDate(data.enforcementByFile.get(file)).slice(0, 5).map((e) => clean({ date: day(e.date ?? e.created_at), action: e.action_taken, notes: e.notes })),
+    enforcement: sortByDate(data.enforcementByFile.get(file)).slice(0, 5).map((e) => clean({ date: day(e.date ?? e.created_at), action: ENFORCEMENT_ACTION_LABEL[e.action_taken] ?? e.action_taken, notes: e.notes })),
     capacities_on_record: caps,
     fee_estimate: clean({
       processing: est.processing, permit: est.permit, total: est.total, basis: est.sourceLabel,

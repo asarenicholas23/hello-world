@@ -90,13 +90,24 @@ export const PAYMENT_TYPES = [
   'Other',
 ]
 
+// Enforcement actions. Forms offer only the current ones; `legacy` values are
+// kept so older records still show a label (and can be filtered on), but
+// aren't offered for new entries. 'notice' was "Notice to Comply".
 export const ENFORCEMENT_ACTIONS = [
-  { value: 'warning',  label: 'Warning' },
-  { value: 'notice',   label: 'Notice to Comply' },
-  { value: 'fine',     label: 'Fine' },
-  { value: 'closure',  label: 'Closure Order' },
-  { value: 'other',    label: 'Other' },
+  { value: 'notice',          label: 'Enforcement Notice Served' },
+  { value: 'one_week_notice', label: 'One Week Notice Served' },
+  { value: 'closure_notice',  label: 'Closure Notice Served' },
+  { value: 'closed_down',     label: 'Closed Down' },
+  { value: 'warning',         label: 'Warning',       legacy: true },
+  { value: 'fine',            label: 'Fine',          legacy: true },
+  { value: 'closure',         label: 'Closure Order', legacy: true },
+  { value: 'other',           label: 'Other',         legacy: true },
 ]
+
+/** Options for a form: current actions, plus the record's own legacy value if it has one. */
+export function enforcementActionOptions(currentValue) {
+  return ENFORCEMENT_ACTIONS.filter((a) => !a.legacy || a.value === currentValue)
+}
 
 export const COMPLIANCE_STATUS = [
   { value: 'compliant',     label: 'Compliant' },

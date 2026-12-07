@@ -9,7 +9,7 @@ import { getFacility } from '../firebase/facilities'
 import { createFieldReport } from '../firebase/fieldReports'
 import { tsToInput, inputToTs } from '../utils/records'
 import { decodeFileNumberParam, facilityPath } from '../utils/fileNumbers'
-import { ENFORCEMENT_ACTIONS } from '../data/constants'
+import { enforcementActionOptions } from '../data/constants'
 import PhotoCapture from '../components/PhotoCapture'
 import GPSField from '../components/GPSField'
 import Spinner from '../components/Spinner'
@@ -168,7 +168,7 @@ export default function EnforcementForm() {
                 <label>Action Taken <span style={{ color: '#ef4444' }}>*</span></label>
                 <select className="select" name="action_taken" value={formData.action_taken} onChange={handleChange}>
                   <option value="">Select action…</option>
-                  {ENFORCEMENT_ACTIONS.map((a) => (
+                  {enforcementActionOptions(formData.action_taken).map((a) => (
                     <option key={a.value} value={a.value}>{a.label}</option>
                   ))}
                 </select>

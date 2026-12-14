@@ -3,6 +3,7 @@ import { db } from './config'
 import { listFacilities } from './facilities'
 import { isPermitStuck } from '../data/workflow'
 import { decodeFileNumberParam } from '../utils/fileNumbers'
+import { listLinkedEnforcementVisits } from './fieldReports'
 
 function quarterRange() {
   const now  = new Date()
@@ -35,10 +36,10 @@ export async function getMyActivityStats(uid, startMs, endMs) {
     label = q.label
   }
 
-  const [screenSnap, monSnap, enfSnap, siteSnap, permitSnap, complaintsSnap, envEdSnap, facilities] = await Promise.all([
+  const [screenSnap, monSnap, enfVisits, siteSnap, permitSnap, complaintsSnap, envEdSnap, facilities] = await Promise.all([
     getDocs(collectionGroup(db, 'screenings')),
     getDocs(collectionGroup(db, 'monitoring')),
-    getDocs(collectionGroup(db, 'enforcement')),
+    listLinkedEnforcementVisits(),
     getDocs(collectionGroup(db, 'site_verifications')),
     getDocs(collectionGroup(db, 'permits')),
     getDocs(collection(db, 'complaints')),
@@ -60,7 +61,7 @@ export async function getMyActivityStats(uid, startMs, endMs) {
     assignedFacilities: myFacilityNums.size,
     screenings:         countMine(screenSnap),
     monitoring:         countMine(monSnap),
-    enforcement:        countMine(enfSnap),
+    enforcement:        enfVisits.filter((r) => r.created_by === uid && tsMs(r.created_at) >= start && tsMs(r.created_at) <= end).length,
     siteVerifications:  countMine(siteSnap),
     permits:            permitSnap.docs.filter((d) => myFacilityNums.has(decodeFileNumberParam(d.ref.parent.parent.id))).length,
     complaints:         countMine(complaintsSnap),
@@ -103,13 +104,13 @@ export async function getFieldStats() {
   const [screenings, monitoring, enforcement, siteVerifications] = await Promise.all([
     getDocs(collectionGroup(db, 'screenings')),
     getDocs(collectionGroup(db, 'monitoring')),
-    getDocs(collectionGroup(db, 'enforcement')),
+    listLinkedEnforcementVisits(),
     getDocs(collectionGroup(db, 'site_verifications')),
   ])
   return {
     screenings:       screenings.size,
     monitoring:       monitoring.size,
-    enforcement:      enforcement.size,
+    enforcement:      enforcement.length,
     siteVerifications:siteVerifications.size,
   }
 }
@@ -133,7 +134,32 @@ export async function getPermitStats() {
  * @param {string} category  e.g. 'permits' | 'finance' | 'screenings' | ...
  * @param {Object} facilityMap  { [fileNumber]: { name, file_number, sector_prefix } }
  */
+function crossRecord(id, fileNumber, data, facilityMap) {
+  const fac = facilityMap[fileNumber] ?? {}
+  return {
+    id,
+    fileNumber,
+    facilityName:        fac.name ?? fileNumber,
+    facilityOfficer:     fac.primary_officer ?? '',
+    sectorPrefix:        fac.sector_prefix ?? '',
+    facilitySector:      fac.sector ?? '',
+    facilityUndertaking: fac.type_of_undertaking ?? '',
+    facilityLocation:    fac.location ?? '',
+    facilityDistrict:    fac.district ?? '',
+    facilityContact:     fac.contact_person ?? '',
+    facilityDesignation: fac.designation ?? '',
+    facilityPhone:       fac.phone ?? '',
+    facilityEmail:       fac.email ?? '',
+    ...data,
+  }
+}
+
 export async function getCrossRecords(category, facilityMap) {
+  // Enforcement visits live in field_reports (one record per visit).
+  if (category === 'enforcement') {
+    const visits = await listLinkedEnforcementVisits()
+    return visits.map((v) => crossRecord(v.id, v.fileNumber, v, facilityMap))
+  }
   const snap = await getDocs(collectionGroup(db, category))
   return snap.docs.map((d) => {
     const fileNumber = decodeFileNumberParam(d.ref.parent.parent.id)

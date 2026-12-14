@@ -90,7 +90,7 @@ facilities/{file_number}              ← facility profiles
   /screenings/{id}
   /site_verifications/{id}
   /monitoring/{id}
-  /enforcement/{id}
+  /enforcement/{id}                    ← legacy; enforcement visits are field_reports
 complaints/{id}                       ← top-level, not facility-scoped
 environmental_education/{id}          ← top-level, not facility-scoped
 field_reports/{id}                    ← for unregistered facilities
@@ -202,6 +202,13 @@ node scripts/seed.cjs
 - Signatures come from `staff.signature_url` at the moment of signing; a missing one blocks signing with a message to upload it under My Profile.
 - Sheets linked to a facility show in that facility's **Documents** tab (new; more document types go there later). Print uses `src/utils/trcSheet.js`.
 - Rules: signatories may write only their own `signatures.{uid}`; status can become `approved` only when every signatory has an entry.
+
+## Enforcement visits: one record
+
+- An enforcement visit is one `field_reports` doc (`report_type: 'enforcement'`, linked by `assigned_file_number`). The facility Enforcement tab (`listFacilityEnforcement`) and `EnforcementForm` (`getEnforcementVisit`) read and write it; the Field Reports page edits the same doc. Linking a report to a file number does not copy it.
+- Cross-record screens get visits from `getCrossRecords('enforcement')`, which now reads field reports (`listLinkedEnforcementVisits`); the assistant does the same.
+- Facility `enforcement` sub-records are legacy (moved 2026-12-14 by `scripts/reconcileEnforcement.cjs`, dry run by default; re-run with `--write` if any reappear). Any left are shown with `legacy: true` and edited in place.
+- Renaming a facility's file number also moves its linked field reports.
 
 ## Backup & Recovery
 

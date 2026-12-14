@@ -4,9 +4,9 @@ import { ArrowLeft, AlertCircle, Save, Loader, WifiOff } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useSync } from '../context/SyncContext'
 import { useGPS } from '../hooks/useGPS'
-import { getSubRecord, createSubRecord, updateSubRecord } from '../firebase/subrecords'
+import { updateSubRecord } from '../firebase/subrecords'
 import { getFacility } from '../firebase/facilities'
-import { createFieldReport } from '../firebase/fieldReports'
+import { createFieldReport, updateFieldReport, getEnforcementVisit } from '../firebase/fieldReports'
 import { tsToInput, inputToTs } from '../utils/records'
 import { decodeFileNumberParam, facilityPath } from '../utils/fileNumbers'
 import { enforcementActionOptions } from '../data/constants'
@@ -38,12 +38,15 @@ export default function EnforcementForm() {
   const [initialLoading, setInitialLoading] = useState(isEditing)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
+  // Visits are field reports; `legacy` marks an old facility sub-record not yet moved.
+  const [existing, setExisting] = useState(null)
 
   useEffect(() => {
     if (!isEditing) return
-    getSubRecord(fileNumber, 'enforcement', recordId)
+    getEnforcementVisit(fileNumber, recordId)
       .then((rec) => {
         if (!rec) { setError('Record not found.'); return }
+        setExisting(rec)
         setFormData({
           date:           tsToInput(rec.date),
           location:       rec.location       ?? '',
@@ -78,39 +81,52 @@ export default function EnforcementForm() {
     setSubmitting(true)
     setError('')
 
-    const payload = {
-      date:           inputToTs(formData.date),
-      officer_id:     user.uid,
-      officer_name:   staff?.name ?? '',
-      location:       formData.location.trim(),
-      contact_person: formData.contact_person.trim(),
-      action_taken:   formData.action_taken,
-      follow_up_date: inputToTs(formData.follow_up_date),
-      coordinates:    coordinates ?? null,
-      photos,
-      notes:          formData.notes.trim(),
-    }
+    const date = inputToTs(formData.date)
+    const followUp = inputToTs(formData.follow_up_date)
+    const visitLocation = formData.location.trim()
 
     try {
-      if (isEditing) {
-        await updateSubRecord(fileNumber, 'enforcement', recordId, payload, user.uid)
+      if (isEditing && existing?.legacy) {
+        // Old facility sub-record that hasn't been moved to field reports yet.
+        await updateSubRecord(fileNumber, 'enforcement', recordId, {
+          date,
+          location:       visitLocation,
+          contact_person: formData.contact_person.trim(),
+          action_taken:   formData.action_taken,
+          follow_up_date: followUp,
+          coordinates:    coordinates ?? null,
+          photos,
+          notes:          formData.notes.trim(),
+        }, user.uid)
+      } else if (isEditing) {
+        // Same record the Field Reports page shows; keep its officer and other fields.
+        await updateFieldReport(recordId, {
+          date,
+          enforcement_location: visitLocation,
+          ...(visitLocation && !existing?.location ? { location: visitLocation } : {}),
+          contact_person:       formData.contact_person.trim(),
+          action_taken:         formData.action_taken,
+          follow_up_date:       followUp,
+          coordinates:          coordinates ?? null,
+          photos,
+          notes:                formData.notes.trim(),
+        }, user.uid)
       } else {
-        const enforcementId = await createSubRecord(fileNumber, 'enforcement', payload, user.uid)
-        // Mirror to field_reports so enforcement actions are visible in the Field Reports page
+        // One record per visit, stored in field_reports and linked to this facility.
         const facility = await getFacility(fileNumber).catch(() => null)
-        createFieldReport({
+        await createFieldReport({
           report_type:          'enforcement',
-          enforcement_source_id: enforcementId,
           facility_name:        facility?.name ?? fileNumber,
+          type_of_undertaking:  facility?.type_of_undertaking ?? '',
           sector_prefix:        facility?.sector_prefix ?? '',
           district:             facility?.district ?? '',
-          location:             formData.location.trim() || facility?.location || '',
+          location:             visitLocation || facility?.location || '',
           contact_person:       formData.contact_person.trim(),
           phone:                facility?.phone ?? '',
           action_taken:         formData.action_taken,
-          follow_up_date:       payload.follow_up_date,
-          enforcement_location: formData.location.trim(),
-          date:                 payload.date,
+          follow_up_date:       followUp,
+          enforcement_location: visitLocation,
+          date,
           notes:                formData.notes.trim(),
           coordinates:          coordinates ?? null,
           photos,
@@ -119,7 +135,7 @@ export default function EnforcementForm() {
           assigned_file_number: fileNumber,
           reporting_status:     'reported',
           invoice_status:       'pending',
-        }, user.uid).catch(() => {})
+        }, user.uid)
       }
       navigate(facilityPath(fileNumber), { state: { tab: 'enforcement' } })
     } catch (err) {

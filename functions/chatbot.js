@@ -64,13 +64,21 @@ async function loadData(db) {
   if (cache && Date.now() - cache.at < CACHE_MS) return cache
   const dec = (id) => { try { return decodeURIComponent(id) } catch { return id } }
   const sub = async (name) => (await db.collectionGroup(name).get()).docs.map((d) => ({ id: d.id, fileNumber: dec(d.ref.parent.parent.id), ...d.data() }))
-  const [facilitiesSnap, permits, finance, screenings, siteVerifications, enforcement, monitoring, fieldReportsSnap] = await Promise.all([
+  let [facilitiesSnap, permits, finance, screenings, siteVerifications, enforcement, monitoring, fieldReportsSnap] = await Promise.all([
     db.collection('facilities').get(),
     sub('permits'), sub('finance'), sub('screenings'), sub('site_verifications'), sub('enforcement'), sub('monitoring'),
     db.collection('field_reports').get(),
   ])
   const facilities = facilitiesSnap.docs.map((d) => ({ ...d.data(), file_number: dec(d.id) }))
   const fieldReports = fieldReportsSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
+  // Enforcement visits are field reports linked to a facility; old facility
+  // sub-records count only when no field report stands for them.
+  const linkedVisits = fieldReports.filter((r) => r.report_type === 'enforcement' && r.assigned_file_number)
+  const visitSourceIds = new Set(linkedVisits.map((r) => r.enforcement_source_id).filter(Boolean))
+  enforcement = [
+    ...linkedVisits.map((r) => ({ ...r, fileNumber: r.assigned_file_number })),
+    ...enforcement.filter((e) => !visitSourceIds.has(e.id)),
+  ]
   const { buildCapacityIndex, buildFeeContext } = await shared()
   const capacityIndex = buildCapacityIndex({ screenings, siteVerifications, fieldReports })
   const ctx = buildFeeContext({ feeTable, facilities, finance, capacityIndex })

@@ -3,7 +3,7 @@ import {
   serverTimestamp, query, orderBy, where,
 } from 'firebase/firestore'
 import { db } from './config'
-import { decodeFileNumberParam } from '../utils/fileNumbers'
+import { decodeFileNumberParam, facilityDocId } from '../utils/fileNumbers'
 
 const COL = () => collection(db, 'field_reports')
 
@@ -130,4 +130,58 @@ export async function updateFieldReport(id, data, userId) {
 
 export async function deleteFieldReport(id) {
   await deleteDoc(doc(db, 'field_reports', id))
+}
+
+// ── Enforcement visits: one record each, stored in field_reports ─────────────
+// A visit recorded on a facility page and the same visit on the Field Reports
+// page are one document in `field_reports` (report_type 'enforcement',
+// assigned_file_number = the facility). Facility `enforcement` sub-records are
+// legacy: older records were moved across on 2026-12-14; any that still turn up
+// (e.g. from an out-of-date app) are folded in and stay editable where they are,
+// marked `legacy: true`.
+
+const isLinkedEnforcement = (r) => r.report_type === 'enforcement' && Boolean(r.assigned_file_number)
+
+// Field report → the shape facility screens use (visit location as `location`).
+function asVisit(r) {
+  return { ...r, location: r.enforcement_location || r.location || '', legacy: false }
+}
+
+function visitDateMs(r) {
+  return tsMillis(r.date) || tsMillis(r.created_at)
+}
+
+// Every enforcement visit for one facility, newest first.
+export async function listFacilityEnforcement(fileNumber) {
+  const [reports, subSnap] = await Promise.all([
+    listFieldReportsForFacility(fileNumber),
+    getDocs(collection(db, 'facilities', facilityDocId(fileNumber), 'enforcement')),
+  ])
+  const visits = reports.filter((r) => r.report_type === 'enforcement')
+  const sourceIds = new Set(visits.map((r) => r.enforcement_source_id).filter(Boolean))
+  const fuzzy = new Set(visits.map((r) => `${tsMillis(r.date)}::${r.action_taken ?? ''}`))
+  const legacy = subSnap.docs
+    .filter((d) => !sourceIds.has(d.id) && !fuzzy.has(`${tsMillis(d.data().date)}::${d.data().action_taken ?? ''}`))
+    .map((d) => ({ id: d.id, ...d.data(), legacy: true }))
+  return [...visits.map(asVisit), ...legacy].sort((a, b) => visitDateMs(b) - visitDateMs(a))
+}
+
+// One visit for the facility form: the field report, else a legacy sub-record.
+export async function getEnforcementVisit(fileNumber, id) {
+  const report = await getFieldReport(id)
+  if (report && report.report_type === 'enforcement') return asVisit(report)
+  const sub = await getDoc(doc(db, 'facilities', facilityDocId(fileNumber), 'enforcement', id))
+  return sub.exists() ? { id: sub.id, ...sub.data(), legacy: true } : null
+}
+
+// All facility-linked enforcement visits across the office, for cross-record
+// screens (records list, analytics, visit reports, dashboards). Each entry has
+// `fileNumber`; legacy sub-records not already represented are included.
+export async function listLinkedEnforcementVisits() {
+  const all = await listFieldReportsWithFacilityEnforcement()
+  return all
+    .filter(isLinkedEnforcement)
+    .map((r) => (r.synthetic
+      ? { ...r, id: r.enforcement_source_id, legacy: true, fileNumber: r.assigned_file_number }
+      : { ...asVisit(r), fileNumber: r.assigned_file_number }))
 }

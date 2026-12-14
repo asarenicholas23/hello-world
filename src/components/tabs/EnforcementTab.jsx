@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Plus, Edit2, Trash2, AlertCircle, Image, FileText } from 'lucide-react'
-import { listSubRecords, deleteSubRecord } from '../../firebase/subrecords'
+import { deleteSubRecord } from '../../firebase/subrecords'
+import { listFacilityEnforcement, deleteFieldReport } from '../../firebase/fieldReports'
 import { fmtDate } from '../../utils/records'
 import { facilityPath } from '../../utils/fileNumbers'
 import { ENFORCEMENT_ACTIONS, FIELD_ROLES, hasFullDataAccess } from '../../data/constants'
@@ -14,6 +15,9 @@ const ACTION_COLORS = {
   fine:    { bg: '#fef2f2', color: '#991b1b' },
   closure: { bg: '#fee2e2', color: '#7f1d1d' },
   other:   { bg: '#f3f4f6', color: '#374151' },
+  one_week_notice: { bg: '#ffedd5', color: '#9a3412' },
+  closure_notice:  { bg: '#fee2e2', color: '#991b1b' },
+  closed_down:     { bg: '#fee2e2', color: '#7f1d1d' },
 }
 
 export default function EnforcementTab({ fileNumber, role, dataAccess }) {
@@ -28,22 +32,28 @@ export default function EnforcementTab({ fileNumber, role, dataAccess }) {
 
   async function load() {
     setLoading(true)
-    try { setRecords(await listSubRecords(fileNumber, 'enforcement')) }
+    try { setRecords(await listFacilityEnforcement(fileNumber)) }
     catch { setError('Failed to load enforcement records.') }
     finally { setLoading(false) }
   }
 
-  async function handleDelete(id) {
-    if (!window.confirm('Delete this enforcement record?\nThis cannot be undone.')) return
+  // The visit is the same record shown on the Field Reports page, so deleting
+  // here removes it there too (it goes to the recycle bin).
+  async function handleDelete(r) {
+    const id = r.id
+    if (!window.confirm('Delete this enforcement visit?\nIt is also removed from Field Reports.')) return
     setDeletingId(id)
     try {
-      await deleteSubRecord(fileNumber, 'enforcement', id)
+      if (r.legacy) await deleteSubRecord(fileNumber, 'enforcement', id)
+      else await deleteFieldReport(id)
       setRecords((p) => p.filter((r) => r.id !== id))
     } catch { alert('Failed to delete. Try again.') }
     finally { setDeletingId(null) }
   }
 
   const canEdit = hasFullDataAccess(role, dataAccess) || FIELD_ROLES.has(role)
+  // Field reports can only be deleted with full data access (same as the Field Reports page).
+  const canDelete = (r) => hasFullDataAccess(role, dataAccess) || (r.legacy && FIELD_ROLES.has(role))
   const actionLabel = (val) => ENFORCEMENT_ACTIONS.find((a) => a.value === val)?.label ?? val
 
   if (loading) return <div className="tab-loading"><Spinner size={24} /></div>
@@ -90,6 +100,8 @@ export default function EnforcementTab({ fileNumber, role, dataAccess }) {
                   <span>Officer: {r.officer_name || '—'}</span>
                   {r.contact_person && <span>Contact: {r.contact_person}</span>}
                   {r.follow_up_date && <span>Follow-up: {fmtDate(r.follow_up_date)}</span>}
+                  {r.date_letter_served && <span>Letter served: {fmtDate(r.date_letter_served)}</span>}
+                  {r.date_reported && <span>Reported: {fmtDate(r.date_reported)}</span>}
                 </div>
                 {r.location && <div className="record-item__note">{r.location}</div>}
                 {r.notes && <div className="record-item__note">{r.notes}</div>}
@@ -102,9 +114,11 @@ export default function EnforcementTab({ fileNumber, role, dataAccess }) {
                       <button className="btn btn--ghost btn--xs" onClick={() => navigate(facilityPath(fileNumber, `/enforcement/${r.id}/edit`))}>
                         <Edit2 size={12} /> Edit
                       </button>
-                      <button className="btn btn--ghost btn--xs btn--danger" onClick={() => handleDelete(r.id)} disabled={deletingId === r.id}>
-                        <Trash2 size={12} /> {deletingId === r.id ? 'Deleting…' : 'Delete'}
-                      </button>
+                      {canDelete(r) && (
+                        <button className="btn btn--ghost btn--xs btn--danger" onClick={() => handleDelete(r)} disabled={deletingId === r.id}>
+                          <Trash2 size={12} /> {deletingId === r.id ? 'Deleting…' : 'Delete'}
+                        </button>
+                      )}
                     </>
                   )}
                 </div>

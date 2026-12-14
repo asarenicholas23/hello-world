@@ -164,12 +164,20 @@ One workflow case per permit. The document ID is the related permit document ID.
   created_at  timestamp
 ```
 
-#### `facilities/{file_number}/enforcement/{id}`
+#### `facilities/{file_number}/enforcement/{id}` (legacy: no longer written)
+
+Since 2026-12-14 an enforcement visit is **one document in `field_reports`**
+(`report_type: 'enforcement'`, `assigned_file_number` = the facility). The facility
+Enforcement tab and form read and write that document; existing sub-records were
+moved by `scripts/reconcileEnforcement.cjs`. Moved/merged reports carry
+`enforcement_source_id` (old sub-record id) and `moved_from_facility_enforcement`
+or `merged_facility_enforcement_at`. Any sub-record that still appears is shown
+and editable in place (`legacy: true`). Old fields:
 ```
   date            timestamp
   coordinates     { lat: number, lng: number } | null
   location        string
-  action_taken    string   — "warning"|"notice"|"fine"|"closure"|"other"
+  action_taken    string   — "notice" (Enforcement Notice Served)|"one_week_notice"|"closure_notice"|"closed_down"; legacy "warning"|"fine"|"closure"|"other"
   contact_person  string
   photos          string[]
   notes           string

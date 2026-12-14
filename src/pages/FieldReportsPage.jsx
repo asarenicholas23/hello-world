@@ -264,21 +264,8 @@ export default function FieldReportsPage() {
           }, user.uid)
         }
 
-        // Copy the enforcement action to the new facility's enforcement subcollection
-        if (report.report_type === 'enforcement' && report.action_taken) {
-          await createSubRecord(trimmed, 'enforcement', {
-            date:           report.date ?? null,
-            officer_id:     report.officer_id ?? user.uid,
-            officer_name:   report.officer_name ?? '',
-            location:       report.enforcement_location || report.location || '',
-            contact_person: report.contact_person ?? '',
-            action_taken:   report.action_taken,
-            follow_up_date: report.follow_up_date ?? null,
-            coordinates:    report.coordinates ?? null,
-            photos:         report.photos ?? [],
-            notes:          report.notes ?? '',
-          }, user.uid)
-        }
+        // Enforcement visits are not copied: linking the report below makes it
+        // show on the facility's Enforcement tab (one record per visit).
       }
 
       await updateFieldReport(reportId, { assigned_file_number: trimmed }, user.uid)

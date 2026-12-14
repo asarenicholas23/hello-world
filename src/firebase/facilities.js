@@ -1,6 +1,6 @@
 import {
   collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
-  serverTimestamp, query, orderBy, writeBatch,
+  serverTimestamp, query, orderBy, writeBatch, where,
 } from 'firebase/firestore'
 import { db } from './config'
 import { facilityDocId } from '../utils/fileNumbers'
@@ -87,10 +87,17 @@ export async function renameFacilityFileNumber(oldFileNumber, newFileNumber, dat
   }
   ops.push(['delete', oldRef])
 
+  // Field reports (walk-ins and enforcement visits) linked to this facility.
+  const linkedReports = await getDocs(query(collection(db, 'field_reports'), where('assigned_file_number', '==', oldFileNumber)))
+  for (const r of linkedReports.docs) {
+    ops.push(['update', r.ref, { assigned_file_number: newFileNumber }])
+  }
+
   for (let i = 0; i < ops.length; i += 450) {
     const batch = writeBatch(db)
     for (const [type, ref, value] of ops.slice(i, i + 450)) {
       if (type === 'set') batch.set(ref, value)
+      else if (type === 'update') batch.update(ref, value)
       else batch.delete(ref)
     }
     await batch.commit()

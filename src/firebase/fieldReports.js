@@ -2,7 +2,7 @@ import {
   collection, collectionGroup, doc, addDoc, getDoc, getDocs, updateDoc, deleteDoc,
   serverTimestamp, query, orderBy, where,
 } from 'firebase/firestore'
-import { db } from './config'
+import { db, auth } from './config'
 import { decodeFileNumberParam, facilityDocId } from '../utils/fileNumbers'
 
 const COL = () => collection(db, 'field_reports')
@@ -184,4 +184,98 @@ export async function listLinkedEnforcementVisits() {
     .map((r) => (r.synthetic
       ? { ...r, id: r.enforcement_source_id, legacy: true, fileNumber: r.assigned_file_number }
       : { ...asVisit(r), fileNumber: r.assigned_file_number }))
+}
+
+// ── Screenings recorded with a field report ─────────────────────────────────
+// A screening filled in on a field report is stored on that report
+// (`screening`). Once the report is linked to a facility it shows on the
+// facility's Screenings tab as the same record (edited through the field
+// report), not as a copy. Screenings made on the facility page stay facility
+// sub-records.
+
+function screeningFromReport(r) {
+  return {
+    ...r.screening,
+    id:                r.id,
+    field_report_id:   r.id,
+    from_field_report: true,
+    sector_prefix:     r.screening.sector_prefix ?? r.sector_prefix ?? '',
+    created_at:        r.screening.created_at ?? r.created_at ?? null,
+    created_by:        r.screening.created_by ?? r.created_by ?? null,
+  }
+}
+
+const dayKey = (v) => {
+  const t = tsMillis(v)
+  return t ? new Date(t).toISOString().slice(0, 10) : ''
+}
+
+// Facility sub-record screenings plus screenings on field reports linked to it.
+// A sub-record with the same date as a linked report's screening is an old copy
+// made when the report was linked, and is left out.
+function mergeScreenings(subs, reports) {
+  const fromReports = reports.filter((r) => r.screening?.date).map(screeningFromReport)
+  const reportDays = new Set(fromReports.map((s) => dayKey(s.date)))
+  const own = subs.filter((s) => !reportDays.has(dayKey(s.inspection_date ?? s.date)))
+  return [...own, ...fromReports]
+}
+
+export async function listFacilityScreenings(fileNumber) {
+  const [reports, subSnap] = await Promise.all([
+    listFieldReportsForFacility(fileNumber),
+    getDocs(collection(db, 'facilities', facilityDocId(fileNumber), 'screenings')),
+  ])
+  const subs = subSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
+  return mergeScreenings(subs, reports)
+    .sort((a, b) => tsMillis(b.inspection_date ?? b.date) - tsMillis(a.inspection_date ?? a.date))
+}
+
+// Cross-record screenings: `subRecords` already carry `fileNumber`.
+export async function mergeLinkedReportScreenings(subRecords) {
+  const reports = (await listFieldReports()).filter((r) => r.assigned_file_number && r.screening?.date)
+  const byFile = new Map()
+  for (const s of subRecords) {
+    if (!byFile.has(s.fileNumber)) byFile.set(s.fileNumber, [])
+    byFile.get(s.fileNumber).push(s)
+  }
+  const reportsByFile = new Map()
+  for (const r of reports) {
+    if (!reportsByFile.has(r.assigned_file_number)) reportsByFile.set(r.assigned_file_number, [])
+    reportsByFile.get(r.assigned_file_number).push(r)
+  }
+  const out = []
+  for (const file of new Set([...byFile.keys(), ...reportsByFile.keys()])) {
+    for (const s of mergeScreenings(byFile.get(file) ?? [], reportsByFile.get(file) ?? [])) {
+      out.push({ ...s, fileNumber: file })
+    }
+  }
+  return out
+}
+
+// Delete one record from a facility screen, wherever it is stored.
+export async function deleteFacilityRecord(category, fileNumber, record) {
+  if (category === 'enforcement' && !record.legacy) return deleteFieldReport(record.id)
+  if (category === 'screenings' && record.from_field_report) {
+    return updateFieldReport(record.field_report_id, { screening: null }, auth.currentUser?.uid ?? null)
+  }
+  return deleteDoc(doc(db, 'facilities', facilityDocId(fileNumber), category, record.id))
+}
+
+// Once a report is linked to a facility, its screening moves into that
+// facility's screenings (the full screening form edits it there) and the report
+// keeps a pointer, `screening_ref: { file_number, id }`. One record, reachable
+// from both pages. Returns the new screening id, or null if there was nothing to move.
+export async function moveReportScreeningToFacility(report, fileNumber, userId) {
+  const s = report?.screening
+  if (!s?.date || !fileNumber) return null
+  const ref = await addDoc(collection(db, 'facilities', facilityDocId(fileNumber), 'screenings'), {
+    ...s,
+    inspection_date:      s.inspection_date ?? s.date,
+    observations:         s.observations ?? s.notes ?? '',
+    from_field_report_id: report.id,
+    created_at:           serverTimestamp(),
+    created_by:           userId,
+  })
+  await updateFieldReport(report.id, { screening: null, screening_ref: { file_number: fileNumber, id: ref.id } }, userId)
+  return ref.id
 }

@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Plus, Edit2, Trash2, AlertCircle, Image, FileText } from 'lucide-react'
-import { deleteSubRecord } from '../../firebase/subrecords'
-import { listFacilityEnforcement, deleteFieldReport } from '../../firebase/fieldReports'
+import { listFacilityEnforcement, deleteFacilityRecord } from '../../firebase/fieldReports'
 import { fmtDate } from '../../utils/records'
 import { facilityPath } from '../../utils/fileNumbers'
 import { ENFORCEMENT_ACTIONS, FIELD_ROLES, hasFullDataAccess } from '../../data/constants'
@@ -44,8 +43,7 @@ export default function EnforcementTab({ fileNumber, role, dataAccess }) {
     if (!window.confirm('Delete this enforcement visit?\nIt is also removed from Field Reports.')) return
     setDeletingId(id)
     try {
-      if (r.legacy) await deleteSubRecord(fileNumber, 'enforcement', id)
-      else await deleteFieldReport(id)
+      await deleteFacilityRecord('enforcement', fileNumber, r)
       setRecords((p) => p.filter((r) => r.id !== id))
     } catch { alert('Failed to delete. Try again.') }
     finally { setDeletingId(null) }

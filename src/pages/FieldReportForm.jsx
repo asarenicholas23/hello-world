@@ -4,7 +4,8 @@ import { ArrowLeft, AlertCircle, Save, Loader, ChevronDown, ChevronUp, WifiOff }
 import { useAuth } from '../context/AuthContext'
 import { useSync } from '../context/SyncContext'
 import { useGPS } from '../hooks/useGPS'
-import { createFieldReport, getFieldReport, updateFieldReport } from '../firebase/fieldReports'
+import { createFieldReport, getFieldReport, updateFieldReport, moveReportScreeningToFacility } from '../firebase/fieldReports'
+import { facilityPath } from '../utils/fileNumbers'
 import { createSubRecord, updateSubRecord, deleteSubRecord } from '../firebase/subrecords'
 import { inputToTs, tsToInput } from '../utils/records'
 import { SECTORS, DISTRICTS, enforcementActionOptions, ADMIN_ROLES, hasFullDataAccess } from '../data/constants'
@@ -141,6 +142,7 @@ export default function FieldReportForm() {
   const [loading, setLoading]       = useState(isEdit)
   const [error, setError]           = useState('')
   const [existingReport, setExistingReport] = useState(null)
+  const [officeOpen, setOfficeOpen] = useState(false)
 
   useEffect(() => {
     if (!isEdit) return
@@ -384,7 +386,7 @@ export default function FieldReportForm() {
           photos:                  screeningPhotos,
           coordinates:             screeningCoords ?? existingReport?.screening?.coordinates ?? null,
         },
-      } : { screening: null }),
+      } : existingReport?.screening_ref ? {} : { screening: null }),
     }
 
     if (canManageReportFields || reportType === 'walk_in') {
@@ -413,6 +415,10 @@ export default function FieldReportForm() {
       else reportId = await createFieldReport(payload, user.uid)
 
       const assignedFileNumber = existingReport?.assigned_file_number ?? null
+      // A screening added to an already-linked report goes to the facility's Screenings.
+      if (assignedFileNumber && payload.screening) {
+        await moveReportScreeningToFacility({ id: reportId, screening: payload.screening }, assignedFileNumber, user.uid)
+      }
       const financePatch = await syncFacilityFinance(reportId, assignedFileNumber)
       if (Object.keys(financePatch).length > 0) {
         await updateFieldReport(reportId, financePatch, user.uid)
@@ -427,7 +433,10 @@ export default function FieldReportForm() {
 
   const backPath  = '/field-reports'
   const backLabel = 'Field Reports'
-  const showManagedFields = canManageReportFields || reportType === 'walk_in'
+  // Officers recording a field visit see only facility, enforcement and screening.
+  // The office fields (date reported, reporting status, fees) are for admin and
+  // finance, on walk-ins and when they come back to an enforcement report later.
+  const showManagedFields = reportType === 'walk_in' || (canManageReportFields && isEdit)
 
   if (loading) return <div className="page"><div className="empty-state">Loading…</div></div>
   if (!isEdit && isFinance) {
@@ -560,25 +569,45 @@ export default function FieldReportForm() {
               </div>
             </div>
 
-            <div className="form-row">
-              <div className="form-group">
-                <label>Date Letter Served</label>
-                <input className="input" type="date" name="date_letter_served" value={formData.date_letter_served}
-                  onChange={handleChange} />
+            {reportType === 'walk_in' && (
+              <div className="form-row">
+                <div className="form-group">
+                  <label>Date Letter Served</label>
+                  <input className="input" type="date" name="date_letter_served" value={formData.date_letter_served}
+                    onChange={handleChange} />
+                </div>
+                <div className="form-group">
+                  <label>Date Reported</label>
+                  <input className="input" type="date" name="date_reported" value={formData.date_reported}
+                    onChange={handleChange} />
+                </div>
               </div>
-              <div className="form-group">
-                <label>Date Reported</label>
-                <input className="input" type="date" name="date_reported" value={formData.date_reported}
-                  onChange={handleChange} />
-              </div>
-            </div>
+            )}
           </div>
         </div>
 
         {showManagedFields && (
           <div className="form-card">
             <div className="form-section">
-              <div className="form-section-title">Reporting & Finance Details</div>
+              {reportType === 'enforcement' ? (
+                <div className="screening-toggle-header" onClick={() => setOfficeOpen((v) => !v)}>
+                  <div>
+                    <div className="form-section-title" style={{ marginBottom: 2 }}>Office use: reporting & fees</div>
+                    <div style={{ fontSize: 12, color: '#6b7280' }}>Filled in by the office when the facility reports</div>
+                  </div>
+                  {officeOpen ? <ChevronUp size={16} color="#6b7280" /> : <ChevronDown size={16} color="#6b7280" />}
+                </div>
+              ) : (
+                <div className="form-section-title">Reporting & Finance Details</div>
+              )}
+              {(reportType === 'walk_in' || officeOpen) && (<>
+              {reportType === 'enforcement' && (
+                <div className="form-group" style={{ marginTop: 14 }}>
+                  <label>Date Reported</label>
+                  <input className="input" type="date" name="date_reported" value={formData.date_reported}
+                    onChange={handleChange} />
+                </div>
+              )}
 
               <div className="form-row">
                 <div className="form-group">
@@ -657,6 +686,7 @@ export default function FieldReportForm() {
                   Saving these fee fields will also update the Finance tab for facility {existingReport.assigned_file_number}.
                 </div>
               )}
+              </>)}
             </div>
           </div>
         )}
@@ -685,14 +715,20 @@ export default function FieldReportForm() {
 
               <div className="form-row">
                 <div className="form-group">
+                  <label>Date Letter Served</label>
+                  <input className="input" type="date" name="date_letter_served" value={formData.date_letter_served}
+                    onChange={handleChange} />
+                </div>
+                <div className="form-group">
                   <label>Follow-up Date</label>
                   <input className="input" type="date" name="follow_up_date" value={formData.follow_up_date} onChange={handleChange} />
                 </div>
-                <div className="form-group">
-                  <label>Location Description</label>
-                  <input className="input" name="enforcement_location" value={formData.enforcement_location}
-                    onChange={handleChange} placeholder="Specific location of violation" />
-                </div>
+              </div>
+
+              <div className="form-group">
+                <label>Location Description</label>
+                <input className="input" name="enforcement_location" value={formData.enforcement_location}
+                  onChange={handleChange} placeholder="Specific location of violation" />
               </div>
 
               <div className="form-group">
@@ -737,7 +773,24 @@ export default function FieldReportForm() {
           </div>
         )}
 
+        {/* Screening already moved to the linked facility: edit it there */}
+        {existingReport?.screening_ref && (
+          <div className="form-card">
+            <div className="form-section">
+              <div className="form-section-title">Screening</div>
+              <div style={{ fontSize: 13, color: '#4b5563', marginBottom: 10 }}>
+                This visit&apos;s screening is on facility {existingReport.screening_ref.file_number}&apos;s Screenings tab.
+              </div>
+              <button type="button" className="btn btn--ghost btn--sm"
+                onClick={() => navigate(facilityPath(existingReport.screening_ref.file_number, `/screenings/${existingReport.screening_ref.id}/edit`))}>
+                Open screening
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Optional screening section */}
+        {!existingReport?.screening_ref && (
         <div className="form-card">
           <div className="form-section">
             <div
@@ -1039,6 +1092,7 @@ export default function FieldReportForm() {
             )}
           </div>
         </div>
+        )}
 
         <div className="form-actions">
           <button type="button" className="btn btn--ghost" onClick={() => navigate(backPath)} disabled={submitting}>

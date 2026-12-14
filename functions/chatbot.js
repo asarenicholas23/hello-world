@@ -75,12 +75,21 @@ async function loadData(db) {
   // sub-records count only when no field report stands for them.
   const linkedVisits = fieldReports.filter((r) => r.report_type === 'enforcement' && r.assigned_file_number)
   const visitSourceIds = new Set(linkedVisits.map((r) => r.enforcement_source_id).filter(Boolean))
+  // Screenings recorded on linked field reports count as the facility's screenings.
+  const dayOf = (t) => (t?.toDate ? t.toDate().toISOString().slice(0, 10) : '')
+  const screeningDays = new Set(screenings.map((x) => `${x.fileNumber}|${dayOf(x.date)}`))
+  for (const r of fieldReports) {
+    if (!r.assigned_file_number || !r.screening?.date) continue
+    if (screeningDays.has(`${r.assigned_file_number}|${dayOf(r.screening.date)}`)) continue
+    screenings.push({ ...r.screening, id: r.id, fileNumber: r.assigned_file_number, from_field_report: true })
+  }
   enforcement = [
     ...linkedVisits.map((r) => ({ ...r, fileNumber: r.assigned_file_number })),
     ...enforcement.filter((e) => !visitSourceIds.has(e.id)),
   ]
   const { buildCapacityIndex, buildFeeContext } = await shared()
-  const capacityIndex = buildCapacityIndex({ screenings, siteVerifications, fieldReports })
+  // Field-report screenings reach the index through fieldReports already.
+  const capacityIndex = buildCapacityIndex({ screenings: screenings.filter((x) => !x.from_field_report), siteVerifications, fieldReports })
   const ctx = buildFeeContext({ feeTable, facilities, finance, capacityIndex })
   const byFile = (list) => {
     const m = new Map()

@@ -3,7 +3,8 @@ import { useNavigate, useParams, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { Search, AlertCircle, Download, Plus, LayoutGrid, Table2, Trash2, Pencil } from 'lucide-react'
 import { getCrossRecords, buildFacilityMap } from '../firebase/dashboard'
-import { deleteSubRecord, updateSubRecord } from '../firebase/subrecords'
+import { updateSubRecord } from '../firebase/subrecords'
+import { deleteFacilityRecord } from '../firebase/fieldReports'
 import { fmtDate, permitStatus } from '../utils/records'
 import { facilityPath } from '../utils/fileNumbers'
 import {
@@ -407,7 +408,7 @@ export default function CrossRecordsPage() {
 
     const selectedRecords = records.filter((record) => selectedKeySet.has(`${record.fileNumber}::${record.id}`))
     const results = await Promise.allSettled(
-      selectedRecords.map((record) => deleteSubRecord(record.fileNumber, collection, record.id))
+      selectedRecords.map((record) => deleteFacilityRecord(collection, record.fileNumber, record))
     )
     const deletedKeys = selectedRecords
       .filter((_, index) => results[index].status === 'fulfilled')

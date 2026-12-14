@@ -3,9 +3,8 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { Capacitor } from '@capacitor/core'
 import { AlertCircle, Search, ChevronDown, ChevronUp, Plus, Loader, UserCheck, Edit2, Trash2, MessageSquare, FileText, LayoutGrid, Table2, Pencil } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import { listFieldReportsWithFacilityEnforcement, updateFieldReport, deleteFieldReport } from '../firebase/fieldReports'
+import { listFieldReportsWithFacilityEnforcement, updateFieldReport, deleteFieldReport, moveReportScreeningToFacility } from '../firebase/fieldReports'
 import { getFacility, createFacilityWithId } from '../firebase/facilities'
-import { createSubRecord } from '../firebase/subrecords'
 import { assignRecord, unassignRecord, addSupportingOfficerToRecord } from '../firebase/assignments'
 import { listStaff } from '../firebase/staff'
 import { fmtDate, inputToTs, tsToInput } from '../utils/records'
@@ -216,60 +215,17 @@ export default function FieldReportsPage() {
           phone:               report.phone ?? '',
         }, user.uid)
 
-        // Copy screening to the new facility's screenings subcollection
-        if (report.screening?.date) {
-          const s = report.screening
-          await createSubRecord(trimmed, 'screenings', {
-            date:                    s.date,
-            inspection_date:         s.inspection_date ?? s.date,
-            officer_id:              s.officer_id ?? user.uid,
-            officer_name:            s.officer_name ?? '',
-            proponent_name:          s.proponent_name ?? '',
-            company_name:            s.company_name ?? '',
-            type_of_undertaking:     s.type_of_undertaking ?? '',
-            components:              s.components ?? '',
-            capacity:                s.capacity ?? '',
-            liquid_waste:            s.liquid_waste ?? '',
-            solid_waste:             s.solid_waste ?? '',
-            gaseous_waste:           s.gaseous_waste ?? '',
-            description_comments:    s.description_comments ?? '',
-            street_area:             s.street_area ?? '',
-            town:                    s.town ?? '',
-            district:                s.district ?? '',
-            major_landmark:          s.major_landmark ?? '',
-            adjacent_land_use:       s.adjacent_land_use ?? '',
-            north:                   s.north ?? '',
-            south:                   s.south ?? '',
-            east:                    s.east ?? '',
-            west:                    s.west ?? '',
-            existing_infrastructure: s.existing_infrastructure ?? '',
-            construction_impacts:    s.construction_impacts ?? '',
-            operational_impacts:     s.operational_impacts ?? '',
-            impacts_in_ea1:          s.impacts_in_ea1 ?? '',
-            mitigation_measures:     s.mitigation_measures ?? '',
-            neighbour_name:          s.neighbour_name ?? '',
-            neighbour_contact:       s.neighbour_contact ?? '',
-            neighbour_location:      s.neighbour_location ?? '',
-            neighbour_comments:      s.neighbour_comments ?? '',
-            observations:            s.observations ?? s.notes ?? '',
-            comments:                s.comments ?? '',
-            permit_recommended:      s.permit_recommended ?? '',
-            additional_info_required:s.additional_info_required ?? '',
-            per_recommended:         s.per_recommended ?? '',
-            eia_recommended:         s.eia_recommended ?? '',
-            permit_declined:         s.permit_declined ?? '',
-            permit_declined_reason:  s.permit_declined_reason ?? '',
-            photos:                  s.photos ?? [],
-            coordinates:             s.coordinates ?? null,
-          }, user.uid)
-        }
-
-        // Enforcement visits are not copied: linking the report below makes it
-        // show on the facility's Enforcement tab (one record per visit).
+        // The enforcement visit is not copied: once linked below, the report
+        // itself shows on the facility's Enforcement tab.
       }
 
       await updateFieldReport(reportId, { assigned_file_number: trimmed }, user.uid)
-      updateLocal(reportId, { assigned_file_number: trimmed })
+      // Its screening moves to the facility's Screenings (one record, edited there).
+      const screeningId = await moveReportScreeningToFacility(report, trimmed, user.uid)
+      updateLocal(reportId, {
+        assigned_file_number: trimmed,
+        ...(screeningId ? { screening: null, screening_ref: { file_number: trimmed, id: screeningId } } : {}),
+      })
     } catch (err) {
       alert(`Failed: ${err.message}`)
     } finally {
@@ -321,7 +277,13 @@ export default function FieldReportsPage() {
     setSaving((p) => ({ ...p, [`sc-${reportId}`]: true }))
     try {
       await updateFieldReport(reportId, { screening: screeningData }, user.uid)
-      updateLocal(reportId, { screening: screeningData })
+      const report = reports.find((r) => r.id === reportId)
+      const screeningId = report?.assigned_file_number
+        ? await moveReportScreeningToFacility({ ...report, screening: screeningData }, report.assigned_file_number, user.uid)
+        : null
+      updateLocal(reportId, screeningId
+        ? { screening: null, screening_ref: { file_number: report.assigned_file_number, id: screeningId } }
+        : { screening: screeningData })
     } catch (err) {
       alert(`Failed to save screening: ${err.message}`)
     } finally {
@@ -913,7 +875,19 @@ export default function FieldReportsPage() {
                         </div>
                       )}
                     </div>
-                    {r.screening ? (
+                    {r.screening_ref ? (
+                      <div className="field-report-grid">
+                        <p className="field-report-notes" style={{ gridColumn: '1/-1' }}>
+                          The screening is on facility {r.screening_ref.file_number}&apos;s Screenings tab.
+                        </p>
+                        <div style={{ gridColumn: '1/-1' }}>
+                          <button className="btn btn--ghost btn--xs"
+                            onClick={() => navigate(facilityPath(r.screening_ref.file_number, `/screenings/${r.screening_ref.id}/edit`))}>
+                            <Edit2 size={12} /> Open screening
+                          </button>
+                        </div>
+                      </div>
+                    ) : r.screening ? (
                       <div className="field-report-grid">
                         <FieldRow label="Date"    value={fmtDate(r.screening.date)} />
                         <FieldRow label="Officer" value={r.screening.officer_name} />

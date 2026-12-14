@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Plus, Edit2, Trash2, AlertCircle, Image, CheckCircle, XCircle, AlertTriangle, FileText } from 'lucide-react'
-import { listSubRecords, deleteSubRecord } from '../../firebase/subrecords'
+import { listFacilityScreenings, deleteFacilityRecord } from '../../firebase/fieldReports'
 import { fmtDate } from '../../utils/records'
 import { facilityPath } from '../../utils/fileNumbers'
 import Spinner from '../Spinner'
@@ -43,18 +43,22 @@ export default function ScreeningsTab({ fileNumber, role, dataAccess }) {
   async function load() {
     setLoading(true)
     try {
-      setRecords(await listSubRecords(fileNumber, 'screenings'))
+      setRecords(await listFacilityScreenings(fileNumber))
       setSelectedIds([])
     }
     catch { setError('Failed to load screenings.') }
     finally { setLoading(false) }
   }
 
-  async function handleDelete(id) {
-    if (!window.confirm('Delete this screening record?\nThis cannot be undone.')) return
+  async function handleDelete(r) {
+    const id = r.id
+    const msg = r.from_field_report
+      ? 'Delete this screening?\nIt was recorded with a field report and is removed from that report too.'
+      : 'Delete this screening record?\nThis cannot be undone.'
+    if (!window.confirm(msg)) return
     setDeletingId(id)
     try {
-      await deleteSubRecord(fileNumber, 'screenings', id)
+      await deleteFacilityRecord('screenings', fileNumber, r)
       setRecords((p) => p.filter((r) => r.id !== id))
     } catch { alert('Failed to delete. Try again.') }
     finally { setDeletingId(null) }
@@ -84,8 +88,9 @@ export default function ScreeningsTab({ fileNumber, role, dataAccess }) {
     if (!window.confirm(`Delete ${selectedIds.length} selected ${label}?\nThis cannot be undone.`)) return
 
     setDeletingSelected(true)
-    const idsToDelete = records.filter((r) => selectedIdSet.has(r.id)).map((r) => r.id)
-    const results = await Promise.allSettled(idsToDelete.map((id) => deleteSubRecord(fileNumber, 'screenings', id)))
+    const toDelete = records.filter((r) => selectedIdSet.has(r.id))
+    const idsToDelete = toDelete.map((r) => r.id)
+    const results = await Promise.allSettled(toDelete.map((r) => deleteFacilityRecord('screenings', fileNumber, r)))
     const deletedIds = idsToDelete.filter((_, index) => results[index].status === 'fulfilled')
     const failedCount = idsToDelete.length - deletedIds.length
 
@@ -153,6 +158,9 @@ export default function ScreeningsTab({ fileNumber, role, dataAccess }) {
                 </span>
                 <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                   <DecisionBadge record={r} />
+                  {r.from_field_report && (
+                    <span className="record-badge" style={{ background: '#f3f4f6', color: '#374151' }}>From field report</span>
+                  )}
                   {r.photos?.length > 0 && (
                     <span className="record-badge" style={{ background: '#f0f9ff', color: '#0369a1' }}>
                       <Image size={10} /> {r.photos.length} photo{r.photos.length !== 1 ? 's' : ''}
@@ -175,11 +183,11 @@ export default function ScreeningsTab({ fileNumber, role, dataAccess }) {
                 {canEdit && (
                   <>
                     <button className="btn btn--ghost btn--xs"
-                      onClick={() => navigate(facilityPath(fileNumber, `/screenings/${r.id}/edit`))}>
+                      onClick={() => navigate(r.from_field_report ? `/field-reports/${r.field_report_id}/edit` : facilityPath(fileNumber, `/screenings/${r.id}/edit`))}>
                       <Edit2 size={12} /> Edit
                     </button>
                     <button className="btn btn--ghost btn--xs btn--danger"
-                      onClick={() => handleDelete(r.id)} disabled={deletingId === r.id}>
+                      onClick={() => handleDelete(r)} disabled={deletingId === r.id}>
                       <Trash2 size={12} /> {deletingId === r.id ? 'Deleting…' : 'Delete'}
                     </button>
                   </>

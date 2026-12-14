@@ -1,6 +1,13 @@
 #!/usr/bin/env node
-// One record per enforcement visit (2026-12-14).
+// One record per enforcement visit and per screening (2026-12-14).
 //
+// SCREENINGS: a screening filled in on a field report that is linked to a
+// facility moves into that facility's screenings (the full screening form edits
+// it); the report keeps `screening_ref: { file_number, id }`. If the facility
+// already had a copy (made when the report was linked), the two are merged into
+// that copy: where they differ the side edited last wins, gaps are filled.
+//
+// ENFORCEMENT:
 // Enforcement visits used to be stored twice: a facility sub-record
 // (facilities/{file}/enforcement/{id}) plus a copy in field_reports. The app now
 // keeps only the field report. This script folds the existing sub-records in:
@@ -14,7 +21,7 @@
 // Deleted sub-records land in the recycle bin (deleted_records), and the before
 // state is written to a JSON file, so everything can be put back.
 //
-// Usage: node scripts/reconcileEnforcement.cjs [--write] [--before <file.json>]
+// Usage: node scripts/reconcileFieldVisits.cjs [--write] [--before <file.json>]
 // Dry run by default.
 
 const path = require('path')
@@ -26,7 +33,7 @@ const { getFirestore, FieldValue, Timestamp } = require('firebase-admin/firestor
 const WRITE = process.argv.includes('--write')
 const beforeArg = process.argv.indexOf('--before')
 const BEFORE_FILE = beforeArg > 0 ? process.argv[beforeArg + 1]
-  : path.join(require('os').homedir(), 'Downloads', `enforcement-reconcile-before-${new Date().toISOString().slice(0, 10)}.json`)
+  : path.join(require('os').homedir(), 'Downloads', `field-visits-reconcile-before-${new Date().toISOString().slice(0, 10)}.json`)
 
 initializeApp({ credential: cert(require('./serviceAccountKey.json')) })
 const db = getFirestore()
@@ -147,12 +154,59 @@ const toJson = (v) => JSON.parse(JSON.stringify(v, (k, x) => (x && typeof x === 
   console.log(`Field-report copies whose facility record had been deleted (to delete): ${orphans.length}`)
   orphans.forEach((r) => console.log(`  ${r.assigned_file_number} ${r.facility_name} ${day(r.date)} (${r.id})`))
 
+  // ── Screenings ──────────────────────────────────────────────────────────
+  const scSnap = await db.collectionGroup('screenings').get()
+  const facScreenings = scSnap.docs.filter((d) => d.ref.parent.parent?.parent.id === 'facilities')
+    .map((d) => ({ ref: d.ref, id: d.id, file: dec(d.ref.parent.parent.id), ...d.data() }))
+  const usedCopies = new Set()
+  const screeningMerges = [], screeningMoves = []
+  for (const r of reports) {
+    if (!r.assigned_file_number || !r.screening?.date) continue
+    const sc = r.screening
+    const file = r.assigned_file_number
+    const copy = facScreenings.find((x) => !usedCopies.has(x.id) && x.file === file && x.from_field_report_id === r.id)
+      ?? facScreenings.find((x) => !usedCopies.has(x.id) && x.file === file && sameDay(x.inspection_date ?? x.date, sc.date))
+    if (copy) {
+      usedCopies.add(copy.id)
+      const reportNewer = editedAt(r) > editedAt(copy)
+      const patch = {}
+      const diffs = []
+      for (const [k, v] of Object.entries(sc)) {
+        if (['created_at', 'created_by', 'updated_at', 'updated_by'].includes(k)) continue
+        if (same(v, copy[k])) continue
+        const empty = (x) => x == null || x === '' || (Array.isArray(x) && x.length === 0)
+        if (empty(v)) continue
+        if (empty(copy[k])) { patch[k] = v; continue }
+        diffs.push(k)
+        if (reportNewer) patch[k] = v
+      }
+      if (!copy.from_field_report_id) patch.from_field_report_id = r.id
+      screeningMerges.push({ r, copy, patch, diffs, kept: reportNewer ? 'field report' : 'facility screening' })
+    } else {
+      screeningMoves.push({ r, file, data: {
+        ...sc,
+        inspection_date:      sc.inspection_date ?? sc.date,
+        observations:         sc.observations ?? sc.notes ?? '',
+        from_field_report_id: r.id,
+        created_at:           sc.created_at ?? r.created_at ?? FieldValue.serverTimestamp(),
+        created_by:           sc.created_by ?? sc.officer_id ?? r.created_by ?? null,
+      } })
+    }
+  }
+  console.log(`\nScreenings on linked field reports: ${screeningMerges.length + screeningMoves.length}`)
+  console.log(`  merged into the facility's existing copy: ${screeningMerges.length}`)
+  screeningMerges.forEach((m) => console.log(`    ${m.r.assigned_file_number} ${m.r.facility_name}: ${m.diffs.length ? `differs in ${m.diffs.join(', ')} → kept ${m.kept} (edited later)` : 'same'}${Object.keys(m.patch).filter((k) => k !== 'from_field_report_id').length ? `; fields filled/updated: ${Object.keys(m.patch).filter((k) => k !== 'from_field_report_id').join(', ')}` : ''}`))
+  console.log(`  moved to the facility (no copy there yet): ${screeningMoves.length}`)
+  screeningMoves.forEach((m) => console.log(`    ${m.file} ${m.r.facility_name} (${day(m.r.screening.date)})`))
+
   if (!WRITE) { console.log('\nDry run. Re-run with --write to apply.'); process.exit(0) }
 
   fs.writeFileSync(BEFORE_FILE, JSON.stringify({
     at: new Date().toISOString(),
     subrecords: subs.map((s) => ({ path: s.ref.path, data: toJson(s.data()) })),
     field_reports_deleted: orphans.map((r) => ({ id: r.id, data: toJson(Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'ref'))) })),
+    screenings: screeningMerges.map((m) => ({ report: m.r.id, report_screening: toJson(m.r.screening), facility_copy: m.copy.ref.path, facility_copy_before: toJson(Object.fromEntries(Object.entries(m.copy).filter(([k]) => k !== 'ref'))) }))
+      .concat(screeningMoves.map((m) => ({ report: m.r.id, report_screening: toJson(m.r.screening) }))),
     field_reports_changed: merged.filter((m) => Object.keys(m.patch).length).map((m) => ({ id: m.copy.id, before: toJson(Object.fromEntries(Object.keys(m.patch).map((k) => [k, m.copy[k] ?? null]))) })),
   }, null, 1))
   console.log(`\nBefore state saved to ${BEFORE_FILE}`)
@@ -167,6 +221,15 @@ const toJson = (v) => JSON.parse(JSON.stringify(v, (k, x) => (x && typeof x === 
     ops.push((b) => b.delete(m.sub.ref))
   }
   for (const r of orphans) ops.push((b) => b.delete(r.ref))
+  for (const m of screeningMerges) {
+    if (Object.keys(m.patch).length) ops.push((b) => b.update(m.copy.ref, { ...m.patch, updated_at: FieldValue.serverTimestamp() }))
+    ops.push((b) => b.update(m.r.ref, { screening: null, screening_ref: { file_number: m.r.assigned_file_number, id: m.copy.id } }))
+  }
+  for (const m of screeningMoves) {
+    const ref = db.collection('facilities').doc(encodeURIComponent(m.file)).collection('screenings').doc()
+    ops.push((b) => b.create(ref, m.data))
+    ops.push((b) => b.update(m.r.ref, { screening: null, screening_ref: { file_number: m.file, id: ref.id } }))
+  }
   for (let i = 0; i < ops.length; i += 400) {
     const batch = db.batch()
     ops.slice(i, i + 400).forEach((op) => op(batch))

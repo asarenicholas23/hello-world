@@ -131,6 +131,10 @@ One workflow case per permit. The document ID is the related permit document ID.
 ```
 
 #### `facilities/{file_number}/screenings/{id}`
+
+Also holds screenings recorded on a field report once that report is linked
+(`from_field_report_id`; the report keeps `screening_ref: { file_number, id }`
+and `screening: null`). Unlinked field reports keep their screening inline.
 ```
   date            timestamp
   officer_id      string    — staff uid
@@ -169,7 +173,7 @@ One workflow case per permit. The document ID is the related permit document ID.
 Since 2026-12-14 an enforcement visit is **one document in `field_reports`**
 (`report_type: 'enforcement'`, `assigned_file_number` = the facility). The facility
 Enforcement tab and form read and write that document; existing sub-records were
-moved by `scripts/reconcileEnforcement.cjs`. Moved/merged reports carry
+moved by `scripts/reconcileFieldVisits.cjs`. Moved/merged reports carry
 `enforcement_source_id` (old sub-record id) and `moved_from_facility_enforcement`
 or `merged_facility_enforcement_at`. Any sub-record that still appears is shown
 and editable in place (`legacy: true`). Old fields:

@@ -3,7 +3,7 @@ import { db } from './config'
 import { listFacilities } from './facilities'
 import { isPermitStuck } from '../data/workflow'
 import { decodeFileNumberParam } from '../utils/fileNumbers'
-import { listLinkedEnforcementVisits } from './fieldReports'
+import { listLinkedEnforcementVisits, mergeLinkedReportScreenings } from './fieldReports'
 
 function quarterRange() {
   const now  = new Date()
@@ -161,26 +161,13 @@ export async function getCrossRecords(category, facilityMap) {
     return visits.map((v) => crossRecord(v.id, v.fileNumber, v, facilityMap))
   }
   const snap = await getDocs(collectionGroup(db, category))
-  return snap.docs.map((d) => {
-    const fileNumber = decodeFileNumberParam(d.ref.parent.parent.id)
-    const fac = facilityMap[fileNumber] ?? {}
-    return {
-      id: d.id,
-      fileNumber,
-      facilityName:        fac.name ?? fileNumber,
-      facilityOfficer:     fac.primary_officer ?? '',
-      sectorPrefix:        fac.sector_prefix ?? '',
-      facilitySector:      fac.sector ?? '',
-      facilityUndertaking: fac.type_of_undertaking ?? '',
-      facilityLocation:    fac.location ?? '',
-      facilityDistrict:    fac.district ?? '',
-      facilityContact:     fac.contact_person ?? '',
-      facilityDesignation: fac.designation ?? '',
-      facilityPhone:       fac.phone ?? '',
-      facilityEmail:       fac.email ?? '',
-      ...d.data(),
-    }
-  })
+  const subs = snap.docs.map((d) => crossRecord(d.id, decodeFileNumberParam(d.ref.parent.parent.id), d.data(), facilityMap))
+  // Screenings recorded on linked field reports are the same records.
+  if (category === 'screenings') {
+    const merged = await mergeLinkedReportScreenings(subs)
+    return merged.map((r) => (r.from_field_report ? crossRecord(r.id, r.fileNumber, r, facilityMap) : r))
+  }
+  return subs
 }
 
 // Returns the "best" permit per facility (active > expiring > expired wins),

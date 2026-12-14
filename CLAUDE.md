@@ -203,11 +203,12 @@ node scripts/seed.cjs
 - Sheets linked to a facility show in that facility's **Documents** tab (new; more document types go there later). Print uses `src/utils/trcSheet.js`.
 - Rules: signatories may write only their own `signatures.{uid}`; status can become `approved` only when every signatory has an entry.
 
-## Enforcement visits: one record
+## Field visits: one record each (enforcement + screening)
 
-- An enforcement visit is one `field_reports` doc (`report_type: 'enforcement'`, linked by `assigned_file_number`). The facility Enforcement tab (`listFacilityEnforcement`) and `EnforcementForm` (`getEnforcementVisit`) read and write it; the Field Reports page edits the same doc. Linking a report to a file number does not copy it.
-- Cross-record screens get visits from `getCrossRecords('enforcement')`, which now reads field reports (`listLinkedEnforcementVisits`); the assistant does the same.
-- Facility `enforcement` sub-records are legacy (moved 2026-12-14 by `scripts/reconcileEnforcement.cjs`, dry run by default; re-run with `--write` if any reappear). Any left are shown with `legacy: true` and edited in place.
+- **Enforcement visit** = one `field_reports` doc (`report_type: 'enforcement'`, linked by `assigned_file_number`). The facility Enforcement tab (`listFacilityEnforcement`) and `EnforcementForm` (`getEnforcementVisit`) read and write it; the Field Reports page edits the same doc. Linking a report to a file number does not copy it. `getCrossRecords('enforcement')` reads field reports (`listLinkedEnforcementVisits`); so does the assistant.
+- **Screening** recorded on a field report lives inside the report (`screening`) only while the report is unlinked. When linked (assign file number, or a screening added to a linked report) `moveReportScreeningToFacility` moves it to `facilities/{file}/screenings` (with `from_field_report_id`) and the report keeps `screening_ref: { file_number, id }`; both pages open the full facility screening form. Not the other way round: the facility form has fields (second officer, signatures, zoning) the field report form lacks.
+- Facility `enforcement` sub-records are legacy. `scripts/reconcileFieldVisits.cjs` (dry run by default, `--write`) moved/merged them and the linked-report screenings on 2026-12-14; re-run if any reappear. Leftovers show with `legacy: true` / `from_field_report: true`. Delete from facility screens via `deleteFacilityRecord`.
+- Field report form: officers creating an enforcement report see facility info, enforcement (incl. date letter served) and the optional screening only. "Office use: reporting & fees" (date reported, reporting status, fees) shows for admin/finance on walk-ins and when editing an existing report, collapsed for enforcement.
 - Renaming a facility's file number also moves its linked field reports.
 
 ## Backup & Recovery

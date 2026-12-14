@@ -143,7 +143,8 @@ const toJson = (v) => JSON.parse(JSON.stringify(v, (k, x) => (x && typeof x === 
 
   // Field-report copies whose facility record was already deleted.
   const subIds = new Set(subs.map((s) => s.id))
-  const orphans = enfReports.filter((r) => r.enforcement_source_id && !subIds.has(r.enforcement_source_id) && !r.moved_from_facility_enforcement)
+  const orphans = enfReports.filter((r) => r.enforcement_source_id && !subIds.has(r.enforcement_source_id)
+    && !r.moved_from_facility_enforcement && !r.merged_facility_enforcement_at)
 
   console.log(`Facility enforcement records: ${subs.length}`)
   console.log(`  merged into their field report: ${merged.length} (${merged.filter((m) => m.how === 'link').length} linked, ${merged.filter((m) => m.how !== 'link').length} by facility+date+action)`)
@@ -213,7 +214,7 @@ const toJson = (v) => JSON.parse(JSON.stringify(v, (k, x) => (x && typeof x === 
 
   const ops = []
   for (const m of merged) {
-    if (Object.keys(m.patch).length) ops.push((b) => b.update(m.copy.ref, { ...m.patch, merged_facility_enforcement_at: FieldValue.serverTimestamp() }))
+    ops.push((b) => b.update(m.copy.ref, { ...m.patch, merged_facility_enforcement_at: FieldValue.serverTimestamp() }))
     ops.push((b) => b.delete(m.sub.ref))
   }
   for (const m of moved) {

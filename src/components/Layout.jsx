@@ -127,6 +127,13 @@ const IT_ADMIN_NAV = IT_NAV.map((group) => (
     : group
 ))
 
+// Area Head: the admin sidebar plus the Analytics dashboard.
+const DIRECTOR_NAV = ADMIN_NAV.map((group) => (
+  group.section === 'Overview'
+    ? { ...group, items: [group.items[0], { label: 'Analytics', icon: Gauge, path: '/analytics' }, ...group.items.slice(1)] }
+    : group
+))
+
 // Only for Area Head, Admin and I.T (role or extra_roles) — added in Layout.
 const SYSTEM_NAV_GROUP = { section: 'System', items: [
   { label: 'Backup & Recovery', icon: DatabaseBackup, path: '/backups' },
@@ -293,6 +300,8 @@ export default function Layout() {
   }, [pushToast])
   const baseNavItems = withoutNativeHidden(staff?.is_it
     ? (ADMIN_ROLES.has(staff?.role) ? IT_ADMIN_NAV : IT_NAV)
+    : staff?.role === 'director'
+      ? DIRECTOR_NAV
     : ADMIN_VIEW_ROLES.has(staff?.role)
       ? ADMIN_NAV
       : staff?.data_access

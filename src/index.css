@@ -3876,3 +3876,7 @@ body {
 .finance-status-badge { display: inline-flex; align-items: center; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.02em; }
 .finance-status-badge--paid   { background: #dcfce7; color: #166534; }
 .finance-status-badge--unpaid { background: #fee2e2; color: #991b1b; }
+.finance-link-note { margin-top: 8px; font-size: 13px; color: #374151; background: #f3f4f6; border-left: 3px solid #9ca3af; padding: 8px 10px; border-radius: 4px; }
+.finance-status-badge--expired { background: #e5e7eb; color: #4b5563; }
+.finance-record--expired { border-left-color: #9ca3af; opacity: 0.85; }
+.finance-status-summary__item--expired { background: #f3f4f6; border-color: #d1d5db; color: #4b5563; }

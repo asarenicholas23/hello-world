@@ -124,11 +124,17 @@ One workflow case per permit. The document ID is the related permit document ID.
   currency        string    — "GHS" | "USD"
   date            timestamp
   payment_type    string
+  payment_status  string    — 'paid' | 'unpaid' | 'expired' (missing = paid)
+  expired_on      timestamp — when an unpaid invoice was voided (status 'expired')
+  replaced_by     string    — id of the invoice that reissued this expired one
+  reissue_of      string    — on a reissued invoice: id of the expired one
   reference_number string
   notes           string
   created_at      timestamp
   created_by      string
 ```
+Expired invoices count as neither paid nor owed (`src/utils/financeStatus.js`);
+a report ending before `expired_on` still sees the invoice as unpaid.
 
 #### `facilities/{file_number}/screenings/{id}`
 

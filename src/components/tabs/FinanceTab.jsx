@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Edit2, Trash2, AlertCircle, Paperclip } from 'lucide-react'
+import { Plus, Edit2, Trash2, AlertCircle, Paperclip, RotateCcw } from 'lucide-react'
+import { paymentStatus, PAYMENT_STATUS_LABEL } from '../../utils/financeStatus'
 import { listSubRecords, deleteSubRecord } from '../../firebase/subrecords'
 import { fmtDate } from '../../utils/records'
 import { facilityPath } from '../../utils/fileNumbers'
@@ -36,13 +37,16 @@ export default function FinanceTab({ fileNumber, role, dataAccess, facility }) {
 
   const canEdit = hasFullDataAccess(role, dataAccess) || role === 'finance'
   // Records without payment_status are treated as paid (same rule as the rest of the app).
-  const isPaid = (r) => (r.payment_status ?? 'paid') !== 'unpaid'
   const money = (n) => Number(n ?? 0).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   const totals = records.reduce((t, r) => {
     const amt = Number(r.amount) || 0
-    if (isPaid(r)) { t.paid += amt; t.paidCount++ } else { t.unpaid += amt; t.unpaidCount++ }
+    const st = paymentStatus(r)
+    t[st] += amt
+    t[`${st}Count`]++
     return t
-  }, { paid: 0, unpaid: 0, paidCount: 0, unpaidCount: 0 })
+  }, { paid: 0, unpaid: 0, expired: 0, paidCount: 0, unpaidCount: 0, expiredCount: 0 })
+  const byId = new Map(records.map((r) => [r.id, r]))
+  const shortDate = (id) => fmtDate(byId.get(id)?.date)
   const canDelete = ADMIN_ROLES.has(role) || role === 'finance'
 
   if (loading) return <div className="tab-loading"><Spinner size={24} /></div>
@@ -70,6 +74,12 @@ export default function FinanceTab({ fileNumber, role, dataAccess, facility }) {
             <span className="finance-status-summary__label">Unpaid ({totals.unpaidCount})</span>
             <span className="finance-status-summary__value">GHS {money(totals.unpaid)}</span>
           </div>
+          {totals.expiredCount > 0 && (
+            <div className="finance-status-summary__item finance-status-summary__item--expired">
+              <span className="finance-status-summary__label">Expired ({totals.expiredCount})</span>
+              <span className="finance-status-summary__value">GHS {money(totals.expired)}</span>
+            </div>
+          )}
         </div>
       )}
 
@@ -78,14 +88,14 @@ export default function FinanceTab({ fileNumber, role, dataAccess, facility }) {
       ) : (
         <div className="record-list">
           {records.map((r) => (
-            <div key={r.id} className={`record-item finance-record finance-record--${isPaid(r) ? 'paid' : 'unpaid'}`}>
+            <div key={r.id} className={`record-item finance-record finance-record--${paymentStatus(r)}`}>
               <div className="record-item__header">
                 <span className="record-item__title">
                   {r.currency} {money(r.amount)}
                 </span>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  <span className={`finance-status-badge finance-status-badge--${isPaid(r) ? 'paid' : 'unpaid'}`}>
-                    {isPaid(r) ? 'Paid' : 'Unpaid'}
+                  <span className={`finance-status-badge finance-status-badge--${paymentStatus(r)}`}>
+                    {PAYMENT_STATUS_LABEL[paymentStatus(r)]}
                   </span>
                   {r.payment_type && <span className="record-badge" style={{ background: '#f3f4f6', color: '#374151' }}>{r.payment_type}</span>}
                 </div>
@@ -94,6 +104,9 @@ export default function FinanceTab({ fileNumber, role, dataAccess, facility }) {
                 <span>Date: {fmtDate(r.date)}</span>
                 {r.permit_number && <span>Permit: {r.permit_number}</span>}
                 {r.reference_number && <span>Ref: {r.reference_number}</span>}
+                {paymentStatus(r) === 'expired' && r.expired_on && <span>Expired: {fmtDate(r.expired_on)}</span>}
+                {r.replaced_by && <span>Reissued: {byId.has(r.replaced_by) ? shortDate(r.replaced_by) : 'yes'}</span>}
+                {r.reissue_of && <span>Reissue of invoice dated {byId.has(r.reissue_of) ? shortDate(r.reissue_of) : '—'}</span>}
               </div>
               {r.notes && <div className="record-item__note">{r.notes}</div>}
               {(r.invoice_url || r.receipt_url) && (
@@ -115,6 +128,12 @@ export default function FinanceTab({ fileNumber, role, dataAccess, facility }) {
                   <button className="btn btn--ghost btn--xs" onClick={() => navigate(facilityPath(fileNumber, `/finance/${r.id}/edit`))}>
                     <Edit2 size={12} /> Edit
                   </button>
+                  {paymentStatus(r) !== 'paid' && !r.replaced_by && (
+                    <button className="btn btn--ghost btn--xs" title="Mark this invoice expired and issue a new one"
+                      onClick={() => navigate(facilityPath(fileNumber, '/finance/new'), { state: { reissueOf: r.id } })}>
+                      <RotateCcw size={12} /> Expire &amp; reissue
+                    </button>
+                  )}
                   {canDelete && (
                     <button className="btn btn--ghost btn--xs btn--danger" onClick={() => handleDelete(r.id)} disabled={deletingId === r.id}>
                       <Trash2 size={12} /> {deletingId === r.id ? 'Deleting…' : 'Delete'}

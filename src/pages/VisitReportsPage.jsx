@@ -208,7 +208,9 @@ export function buildVisitRows({ fieldReports, subrecordsByCategory, permits, fi
   for (const rec of finance) {
     if (!rec.fileNumber) continue
     const amount = Number(rec.amount) || 0
-    const isPaid = (rec.payment_status ?? 'paid') !== 'unpaid'
+    const st = rec.payment_status ?? 'paid'
+    if (st === 'expired') continue // voided or reissued: neither paid nor owed
+    const isPaid = st !== 'unpaid'
     const entry = financeByFileNumber.get(rec.fileNumber) ?? {
       totalAmount: 0,
       paidAmount: 0,

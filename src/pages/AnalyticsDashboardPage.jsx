@@ -22,6 +22,7 @@ import { fmtDate, permitStatus } from '../utils/records'
 import Spinner from '../components/Spinner'
 import { buildCapacityIndex } from '../utils/capacity'
 import { buildFeeContext, buildRevenueForecast, SOURCE_NAMES } from '../utils/revenueForecast'
+import { paymentStatus as invoiceStatus, PAYMENT_STATUS_LABEL } from '../utils/financeStatus'
 
 const TABS = [
   { key: 'finance', label: 'Finance', icon: Banknote, route: '/finance' },
@@ -142,8 +143,10 @@ function describeExtraFilter(extraFilter) {
   return `${field}: ${value}`
 }
 
-function paymentStatus(record) {
-  return (record.payment_status ?? 'paid') === 'unpaid' ? 'unpaid' : 'paid'
+// 'paid' | 'unpaid' | 'expired', as it stood at `asOfMs` (an invoice that expired
+// after the period's end was still owed within the period).
+function paymentStatus(record, asOfMs = null) {
+  return invoiceStatus(record, asOfMs)
 }
 
 function withTimeout(promise, label) {
@@ -187,13 +190,13 @@ function group(rows, keyFn, valueFn = () => 1) {
   return Array.from(map.values()).sort((a, b) => b.value - a.value)
 }
 
-function financeCsv(rows) {
+function financeCsv(rows, asOfMs = null) {
   const headers = ['Facility', 'File No.', 'Sector', 'District', 'Payment Type', 'Payment Status', 'Amount', 'Currency', 'Date', 'Permit No.']
   return [
     headers.map(esc).join(','),
     ...rows.map((r) => [
       r.facilityName, r.fileNumber, sectorLabel(r.sectorPrefix), districtLabel(r.facilityDistrict),
-      r.payment_type, paymentStatus(r), r.amount, r.currency ?? 'GHS', fmtDate(r.date), r.permit_number,
+      r.payment_type, PAYMENT_STATUS_LABEL[paymentStatus(r, asOfMs)], r.amount, r.currency ?? 'GHS', fmtDate(r.date), r.permit_number,
     ].map(esc).join(',')),
   ].join('\n')
 }
@@ -226,7 +229,7 @@ function forecastCsv(rows) {
 
 function exportAnalyticsCsv(activeTab, financeMode, analytics, rows) {
   if (activeTab === 'finance' && financeMode === 'forecast') return forecastCsv(analytics.exportRows ?? [])
-  if (activeTab === 'finance') return financeCsv(analytics.exportRows ?? rows)
+  if (activeTab === 'finance') return financeCsv(analytics.exportRows ?? rows, analytics.asOfMs ?? null)
   return genericCsv(activeTab, analytics.exportRows ?? rows)
 }
 
@@ -922,13 +925,18 @@ function buildForecastFinanceAnalytics(forecast, facilities) {
 
 function buildHistoricalFinanceAnalytics(rows, facilities, currentPermits, range) {
   const rangedRows = filterFinanceByRange(rows, range)
-  const paid = rangedRows.filter((row) => paymentStatus(row) === 'paid')
-  const unpaid = rangedRows.filter((row) => paymentStatus(row) === 'unpaid')
+  // Status as at the end of the period: an invoice that expired later was still owed then.
+  const asOfMs = range?.to ?? null
+  const paid = rangedRows.filter((row) => paymentStatus(row, asOfMs) === 'paid')
+  const unpaid = rangedRows.filter((row) => paymentStatus(row, asOfMs) === 'unpaid')
+  const expired = rangedRows.filter((row) => paymentStatus(row, asOfMs) === 'expired')
+  const expiredAmount = expired.reduce((sum, row) => sum + (Number(row.amount) || 0), 0)
   const paidRevenue = paid.reduce((sum, row) => sum + (Number(row.amount) || 0), 0)
   const unpaidRevenue = unpaid.reduce((sum, row) => sum + (Number(row.amount) || 0), 0)
   const byDistrict = group(paid, (row) => ({ key: row.facilityDistrict, label: districtLabel(row.facilityDistrict) }), (row) => Number(row.amount) || 0)
   const bySector = group(paid, (row) => ({ key: row.sectorPrefix, label: sectorLabel(row.sectorPrefix) }), (row) => Number(row.amount) || 0)
-  const byType = group(rangedRows, (row) => row.payment_type || 'Other', (row) => Number(row.amount) || 0)
+  // Expired invoices were replaced or voided, so they are not counted as billed.
+  const byType = group([...paid, ...unpaid], (row) => row.payment_type || 'Other', (row) => Number(row.amount) || 0)
   const facilityRevenue = group(paid, (row) => ({ key: row.fileNumber, label: row.facilityName }), (row) => Number(row.amount) || 0)
   const visibleFiles = new Set(facilities.map((facility) => facility.file_number))
   const facilitiesWithPermit = new Set(currentPermits.filter((permit) => visibleFiles.has(permit.fileNumber)).map((permit) => permit.fileNumber))
@@ -937,7 +945,7 @@ function buildHistoricalFinanceAnalytics(rows, facilities, currentPermits, range
     subtitle: 'Historical revenue collected from finance records in the selected period',
     kpis: [
       { icon: <Banknote size={18} />, label: 'Paid Revenue', value: compactCurrency(paidRevenue), note: `${currency(unpaidRevenue)} outstanding` },
-      { icon: <WalletCards size={18} />, label: 'Total Billed', value: compactCurrency(paidRevenue + unpaidRevenue), note: `${rangedRows.length} finance records` },
+      { icon: <WalletCards size={18} />, label: 'Total Billed', value: compactCurrency(paidRevenue + unpaidRevenue), note: `${paid.length + unpaid.length} invoices${expired.length ? ` (${expired.length} expired not counted)` : ''}` },
       { icon: <Building2 size={18} />, label: 'Facilities Paid', value: new Set(paid.map((row) => row.fileNumber)).size, note: `${facilities.length} facilities in scope` },
       { icon: <FileText size={18} />, label: 'Permit Coverage', value: pct(facilitiesWithPermit.size, facilities.length), note: `${facilitiesWithPermit.size} facilities permitted` },
     ],
@@ -959,8 +967,11 @@ function buildHistoricalFinanceAnalytics(rows, facilities, currentPermits, range
       { name: 'Unpaid records', value: unpaid.length },
       { name: 'Paid revenue', value: currency(paidRevenue) },
       { name: 'Outstanding', value: currency(unpaidRevenue) },
+      { name: 'Expired records', value: expired.length },
+      { name: 'Expired (not counted)', value: currency(expiredAmount) },
     ],
     exportRows: rangedRows,
+    asOfMs,
     ringValue: facilities.length ? Math.round((new Set(rangedRows.map((row) => row.fileNumber)).size / facilities.length) * 100) : 0,
     ringLabel: pct(new Set(rangedRows.map((row) => row.fileNumber)).size, facilities.length),
     ringTitle: 'Finance coverage',

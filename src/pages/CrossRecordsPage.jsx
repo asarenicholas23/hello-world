@@ -1,3 +1,4 @@
+import { Timestamp } from 'firebase/firestore'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
@@ -5,6 +6,7 @@ import { Search, AlertCircle, Download, Plus, LayoutGrid, Table2, Trash2, Pencil
 import { getCrossRecords, buildFacilityMap } from '../firebase/dashboard'
 import { updateSubRecord } from '../firebase/subrecords'
 import { deleteFacilityRecord } from '../firebase/fieldReports'
+import { paymentStatus, PAYMENT_STATUS_LABEL } from '../utils/financeStatus'
 import { fmtDate, permitStatus } from '../utils/records'
 import { facilityPath } from '../utils/fileNumbers'
 import {
@@ -35,6 +37,12 @@ const ACTION_COLORS = {
   other:   { bg: '#f3f4f6', color: '#374151' },
 }
 
+const STATUS_BADGE_STYLE = {
+  paid:    { background: '#dcfce7', color: '#166534' },
+  unpaid:  { background: '#fef9c3', color: '#854d0e' },
+  expired: { background: '#e5e7eb', color: '#4b5563' },
+}
+
 function RecordBadge({ record, category }) {
   if (category === 'permits') {
     const s = permitStatus(record.expiry_date)
@@ -52,15 +60,13 @@ function RecordBadge({ record, category }) {
     return <span className="record-badge" style={ac}>{label}</span>
   }
   if (category === 'finance') {
-    const isPaid = (record.payment_status ?? 'paid') !== 'unpaid'
+    const st = paymentStatus(record)
     return (
       <>
         {record.payment_type && (
           <span className="record-badge" style={{ background: '#f0fdf4', color: '#166534' }}>{record.payment_type}</span>
         )}
-        <span className="record-badge" style={isPaid ? { background: '#dcfce7', color: '#166534' } : { background: '#fef9c3', color: '#854d0e' }}>
-          {isPaid ? 'Paid' : 'Unpaid'}
-        </span>
+        <span className="record-badge" style={STATUS_BADGE_STYLE[st]}>{PAYMENT_STATUS_LABEL[st]}</span>
       </>
     )
   }
@@ -180,7 +186,7 @@ function toCSV(rows, category) {
     },
     finance: {
       headers: ['File No.', 'Facility', 'Sector', 'Date', 'Payment Type', 'Amount', 'Currency', 'Payment Status', 'Permit Number', 'Reference', 'Notes'],
-      row: (r) => [r.fileNumber, r.facilityName, r.sectorPrefix, fmt(r.date), r.payment_type, r.amount, r.currency, (r.payment_status ?? 'paid') === 'unpaid' ? 'Unpaid' : 'Paid', r.permit_number, r.reference_number, r.notes],
+      row: (r) => [r.fileNumber, r.facilityName, r.sectorPrefix, fmt(r.date), r.payment_type, r.amount, r.currency, PAYMENT_STATUS_LABEL[paymentStatus(r)] + (paymentStatus(r) === 'expired' && r.expired_on ? ` (${fmt(r.expired_on)})` : ''), r.permit_number, r.reference_number, r.notes],
     },
     screenings: {
       headers: ['File No.', 'Facility', 'Sector', 'Date', 'Officer', 'Notes'],
@@ -243,6 +249,7 @@ export default function CrossRecordsPage() {
   const [viewMode, setViewMode] = useState(() => localStorage.getItem('finance-view') ?? 'cards')
   const [dateFrom, setDateFrom]           = useState(location.state?.dateFrom ?? '')
   const [dateTo, setDateTo]               = useState(location.state?.dateTo ?? '')
+  const financeAsOfMs = dateTo ? new Date(dateTo + 'T23:59:59').getTime() : null
   const [permitDateField, setPermitDateField] = useState(location.state?.permitDateField ?? 'expiry_date')
   const [selectedKeys, setSelectedKeys] = useState([])
   const [deletingSelected, setDeletingSelected] = useState(false)
@@ -305,7 +312,8 @@ export default function CrossRecordsPage() {
       result = result.filter((r) => r.payment_type === paymentTypeFilter)
     }
     if (paymentStatusFilter && collection === 'finance') {
-      result = result.filter((r) => (r.payment_status ?? 'paid') === paymentStatusFilter)
+      // Status as at the "to" date when one is set (expired later = still owed then).
+      result = result.filter((r) => paymentStatus(r, financeAsOfMs) === paymentStatusFilter)
     }
     if (sectorFilter) {
       result = result.filter((r) => r.sectorPrefix === sectorFilter)
@@ -347,17 +355,20 @@ export default function CrossRecordsPage() {
       )
     }
     return result
-  }, [records, search, statusFilter, officerFilter, paymentTypeFilter, paymentStatusFilter, sectorFilter, districtFilter, actionFilter, complianceFilter, dateFrom, dateTo, permitDateField, collection])
+  }, [records, search, statusFilter, officerFilter, paymentTypeFilter, paymentStatusFilter, sectorFilter, districtFilter, actionFilter, complianceFilter, dateFrom, dateTo, permitDateField, collection, financeAsOfMs])
 
   const financeTotals = useMemo(() => {
     if (collection !== 'finance') return null
-    let total = 0, paid = 0, unpaid = 0
+    let total = 0, paid = 0, unpaid = 0, expired = 0
     const bySector = {}
     const byDistrict = {}
     filtered.forEach((r) => {
       const amount = Number(r.amount ?? 0)
+      const st = paymentStatus(r, financeAsOfMs)
+      // Expired invoices were voided or reissued: not billed, not owed.
+      if (st === 'expired') { expired += amount; return }
       total += amount
-      if ((r.payment_status ?? 'paid') === 'unpaid') {
+      if (st === 'unpaid') {
         unpaid += amount
       } else {
         paid += amount
@@ -369,8 +380,8 @@ export default function CrossRecordsPage() {
     })
     const topSector = Object.entries(bySector).sort((a, b) => b[1] - a[1])[0] ?? null
     const topDistrict = Object.entries(byDistrict).sort((a, b) => b[1] - a[1])[0] ?? null
-    return { total, paid, unpaid, topSector, topDistrict }
-  }, [filtered, collection])
+    return { total, paid, unpaid, expired, topSector, topDistrict }
+  }, [filtered, collection, financeAsOfMs])
   const canBulkManage = ADMIN_ROLES.has(staff?.role)
   const canEditFinance = hasFullDataAccess(staff?.role, dataAccess) || staff?.role === 'finance'
   const selectedKeySet = useMemo(() => new Set(selectedKeys), [selectedKeys])
@@ -435,7 +446,10 @@ export default function CrossRecordsPage() {
       `${r.fileNumber}::${r.id}` === recordKey ? { ...r, [field]: value } : r
     ))
     try {
-      await updateSubRecord(record.fileNumber, 'finance', record.id, { [field]: value }, user?.uid)
+      const extra = field === 'payment_status'
+        ? (value === 'expired' ? { expired_on: record.expired_on ?? Timestamp.now() } : { expired_on: null })
+        : {}
+      await updateSubRecord(record.fileNumber, 'finance', record.id, { [field]: value, ...extra }, user?.uid)
     } catch {
       setRecords((prev) => prev.map((r) =>
         `${r.fileNumber}::${r.id}` === recordKey ? { ...r, [field]: prevValue } : r
@@ -584,6 +598,7 @@ export default function CrossRecordsPage() {
                   <option value="">All Status</option>
                   <option value="paid">Paid</option>
                   <option value="unpaid">Unpaid</option>
+                  <option value="expired">Expired</option>
                 </select>
               </>
             )}
@@ -674,7 +689,7 @@ export default function CrossRecordsPage() {
           )}
           {paymentStatusFilter && (
             <span className="filter-pill">
-              {paymentStatusFilter === 'unpaid' ? 'Unpaid / Outstanding' : 'Paid'}
+              {paymentStatusFilter === 'unpaid' ? 'Unpaid / Outstanding' : PAYMENT_STATUS_LABEL[paymentStatusFilter] ?? paymentStatusFilter}
               <button onClick={() => setPaymentStatusFilter('')}>✕</button>
             </span>
           )}
@@ -741,6 +756,14 @@ export default function CrossRecordsPage() {
               GH¢ {financeTotals.unpaid.toLocaleString('en-GH', { minimumFractionDigits: 2 })}
             </span>
           </div>
+          {financeTotals.expired > 0 && (
+            <div className="finance-totals-bar__item">
+              <span className="finance-totals-bar__label">Expired (not counted)</span>
+              <span className="finance-totals-bar__value">
+                GH¢ {financeTotals.expired.toLocaleString('en-GH', { minimumFractionDigits: 2 })}
+              </span>
+            </div>
+          )}
           {financeTotals.topSector && (
             <div className="finance-totals-bar__item">
               <span className="finance-totals-bar__label">Top Sector</span>
@@ -818,7 +841,7 @@ export default function CrossRecordsPage() {
               </thead>
               <tbody>
                 {filtered.map((r) => {
-                  const isPaid = (r.payment_status ?? 'paid') !== 'unpaid'
+                  const st = paymentStatus(r)
                   const colors = SECTOR_COLORS[r.sectorPrefix] ?? { bg: '#f3f4f6', text: '#374151' }
                   const recordKey = `${r.fileNumber}::${r.id}`
                   return (
@@ -882,13 +905,11 @@ export default function CrossRecordsPage() {
                           >
                             <option value="paid">Paid</option>
                             <option value="unpaid">Unpaid</option>
+                            <option value="expired">Expired</option>
                           </select>
                         ) : (
-                          <span
-                            className="record-badge"
-                            style={isPaid ? { background: '#dcfce7', color: '#166534' } : { background: '#fef9c3', color: '#854d0e' }}
-                          >
-                            {isPaid ? 'Paid' : 'Unpaid'}
+                          <span className="record-badge" style={STATUS_BADGE_STYLE[st]}>
+                            {PAYMENT_STATUS_LABEL[st]}
                           </span>
                         )}
                       </td>

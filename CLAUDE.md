@@ -212,6 +212,11 @@ node scripts/seed.cjs
 - Renaming a facility's file number also moves its linked field reports.
 - **Unlink** (Field Reports card and facility Enforcement tab, full data access): `unlinkFieldReport` clears `assigned_file_number`, brings a moved screening back into the report and deletes the facility invoices synced from the report (`source: 'field_report'`, `source_record_id`); keeps `unlinked_from`. Re-linking to a different file number unlinks first.
 
+## Invoices: expired and reissued
+
+- Finance `payment_status` can be `expired` (not paid, voided): `expired_on`, and `replaced_by` → the reissued invoice, which has `reissue_of`. Finance tab "Expire & reissue" on an unpaid invoice opens a prefilled new invoice; saving marks the old one expired on the new one's date.
+- Status logic lives in `src/utils/financeStatus.js` (`paymentStatus(record, asOfMs)`): expired = neither paid nor owed, left out of billed totals; with `asOfMs` (a report's end date) an invoice that expired later counts as unpaid. Analytics, the records list, dashboard stats, Visit Reports, the forecast, Osei and the export script follow it (`revenueForecast.js` and `chatbot.js` check `'expired'` inline because they run in Functions).
+
 ## Backup & Recovery
 
 - Page `/backups` (sidebar "System" group) for Area Head, Admin and I.T (role or `extra_roles`). Code: `functions/backup/` and `src/pages/BackupsPage.jsx`.

@@ -9,6 +9,7 @@ import { uploadFile } from '../firebase/storage'
 import { tsToInput, inputToTs } from '../utils/records'
 import { decodeFileNumberParam, facilityDocId, facilityPath } from '../utils/fileNumbers'
 import { PAYMENT_TYPES } from '../data/constants'
+import { PAYMENT_STATUSES } from '../utils/financeStatus'
 import FileAttachmentField from '../components/FileAttachmentField'
 import Spinner from '../components/Spinner'
 
@@ -16,6 +17,7 @@ const EMPTY = {
   date: '',
   payment_type: '',
   payment_status: 'paid',
+  expired_on: '',
   amount: '',
   currency: 'GHS',
   permit_id: '',
@@ -46,6 +48,28 @@ export default function FinanceForm() {
   const [error, setError]                 = useState('')
   const [permits, setPermits]             = useState([])
   const [permitsLoading, setPermitsLoading] = useState(true)
+  // Reissuing an unpaid invoice that expired: the new record links back to it.
+  const reissueOf = !isEditing ? location.state?.reissueOf ?? null : null
+  const [reissueSource, setReissueSource] = useState(null)
+  const [links, setLinks] = useState({ reissue_of: null, replaced_by: null })
+
+  useEffect(() => {
+    if (!reissueOf) return
+    getSubRecord(fileNumber, 'finance', reissueOf).then((old) => {
+      if (!old) return
+      setReissueSource(old)
+      setFormData((p) => ({
+        ...p,
+        date:             new Date().toISOString().slice(0, 10),
+        payment_type:     old.payment_type ?? '',
+        payment_status:   'unpaid',
+        amount:           old.amount != null ? String(old.amount) : '',
+        currency:         old.currency ?? 'GHS',
+        permit_id:        old.permit_id ?? '',
+        permit_number:    old.permit_number ?? '',
+      }))
+    })
+  }, [fileNumber, reissueOf])
 
   useEffect(() => {
     let cancelled = false
@@ -85,6 +109,7 @@ export default function FinanceForm() {
           date:             tsToInput(rec.date),
           payment_type:     rec.payment_type     ?? '',
           payment_status:   rec.payment_status   ?? 'paid',
+          expired_on:       tsToInput(rec.expired_on),
           amount:           rec.amount != null   ? String(rec.amount) : '',
           currency:         rec.currency         ?? 'GHS',
           permit_id:        rec.permit_id        ?? '',
@@ -92,6 +117,7 @@ export default function FinanceForm() {
           reference_number: rec.reference_number ?? '',
           notes:            rec.notes            ?? '',
         })
+        setLinks({ reissue_of: rec.reissue_of ?? null, replaced_by: rec.replaced_by ?? null })
         setUrls({
           invoice_url: rec.invoice_url ?? '',
           receipt_url: rec.receipt_url ?? '',
@@ -103,7 +129,13 @@ export default function FinanceForm() {
 
   function handleChange(e) {
     const { name, value } = e.target
-    setFormData((p) => ({ ...p, [name]: value }))
+    setFormData((p) => ({
+      ...p,
+      [name]: value,
+      // Choosing Expired fills in today as the expiry date; it can be changed.
+      ...(name === 'payment_status' && value === 'expired' && !p.expired_on
+        ? { expired_on: new Date().toISOString().slice(0, 10) } : {}),
+    }))
   }
 
   function handlePermitChange(e) {
@@ -121,6 +153,10 @@ export default function FinanceForm() {
     if (!formData.payment_type) return 'Payment Type is required.'
     if (!formData.amount || isNaN(Number(formData.amount)) || Number(formData.amount) <= 0)
       return 'A valid Amount is required.'
+    if (formData.payment_status === 'expired') {
+      if (!formData.expired_on) return 'Enter the date the invoice expired.'
+      if (formData.expired_on < formData.date) return 'The expiry date cannot be before the invoice date.'
+    }
     return null
   }
 
@@ -159,6 +195,7 @@ export default function FinanceForm() {
       date:             inputToTs(formData.date),
       payment_type:     formData.payment_type,
       payment_status:   formData.payment_status,
+      expired_on:       formData.payment_status === 'expired' ? inputToTs(formData.expired_on) : null,
       amount:           Number(formData.amount),
       currency:         formData.currency,
       permit_id:        formData.permit_id || '',
@@ -173,9 +210,20 @@ export default function FinanceForm() {
         await updateSubRecord(fileNumber, 'finance', recordId, payload, user.uid)
         await uploadAttachments(recordId)
       } else {
-        const newId = await createSubRecord(fileNumber, 'finance', payload, user.uid)
+        const newId = await createSubRecord(fileNumber, 'finance', {
+          ...payload,
+          ...(reissueSource ? { reissue_of: reissueSource.id } : {}),
+        }, user.uid)
         savedId = newId
         await uploadAttachments(newId)
+        if (reissueSource) {
+          // The old invoice expires (if not already) the day the new one is issued.
+          await updateSubRecord(fileNumber, 'finance', reissueSource.id, {
+            replaced_by: newId,
+            ...((reissueSource.payment_status ?? 'paid') !== 'expired'
+              ? { payment_status: 'expired', expired_on: payload.date } : {}),
+          }, user.uid)
+        }
       }
       if (location.state?.fromWorkflow && location.state?.permitId) {
         await linkPermitWorkflowRecord({
@@ -203,8 +251,17 @@ export default function FinanceForm() {
       </button>
 
       <div className="page-header" style={{ marginTop: 12 }}>
-        <div className="page-title">{isEditing ? 'Edit Finance Record' : 'New Finance Record'}</div>
+        <div className="page-title">{isEditing ? 'Edit Finance Record' : reissueOf ? 'Reissue Invoice' : 'New Finance Record'}</div>
         <div className="page-subtitle">File Number: <span className="file-num">{fileNumber}</span></div>
+        {reissueSource && (
+          <div className="finance-link-note">
+            Reissuing the {reissueSource.payment_type || 'invoice'} of {reissueSource.currency ?? 'GHS'} {Number(reissueSource.amount ?? 0).toLocaleString('en-GH')}
+            {' '}dated {reissueSource.date?.toDate?.().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) ?? '—'}.
+            {' '}When you save, that invoice is marked <strong>Expired</strong> on this new invoice&apos;s date (unless it already is).
+          </div>
+        )}
+        {isEditing && links.reissue_of && <div className="finance-link-note">This invoice is a reissue of an earlier, expired invoice.</div>}
+        {isEditing && links.replaced_by && <div className="finance-link-note">This invoice expired and was reissued.</div>}
       </div>
 
       <form onSubmit={handleSubmit}>
@@ -244,10 +301,15 @@ export default function FinanceForm() {
               <div className="form-group">
                 <label>Payment Status</label>
                 <select className="select" name="payment_status" value={formData.payment_status} onChange={handleChange}>
-                  <option value="paid">Paid</option>
-                  <option value="unpaid">Unpaid / Outstanding</option>
+                  {PAYMENT_STATUSES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </div>
+              {formData.payment_status === 'expired' && (
+                <div className="form-group">
+                  <label>Expired On</label>
+                  <input className="input" type="date" name="expired_on" value={formData.expired_on} onChange={handleChange} />
+                </div>
+              )}
               <div className="form-group">
                 <label>Linked Permit</label>
                 <select className="select" value={formData.permit_id} onChange={handlePermitChange} disabled={permitsLoading}>

@@ -4,6 +4,7 @@ import { listFacilities } from './facilities'
 import { isPermitStuck } from '../data/workflow'
 import { decodeFileNumberParam } from '../utils/fileNumbers'
 import { listLinkedEnforcementVisits, mergeLinkedReportScreenings } from './fieldReports'
+import { paymentStatus } from '../utils/financeStatus'
 
 function quarterRange() {
   const now  = new Date()
@@ -215,7 +216,8 @@ export async function getFinanceStatusMap() {
   const map = {}
   snap.docs.forEach((d) => {
     const fileNumber = decodeFileNumberParam(d.ref.parent.parent.id)
-    const status = (d.data().payment_status ?? 'paid') === 'unpaid' ? 'unpaid' : 'paid'
+    const status = paymentStatus(d.data())
+    if (status === 'expired') return // voided or reissued: neither paid nor owed
     if (!map[fileNumber] || status === 'unpaid') {
       map[fileNumber] = status
     }
@@ -252,10 +254,14 @@ export async function getFinanceStats(startMs, endMs) {
       const docMs = tsMs(data.date) || tsMs(data.created_at)
       if (docMs < startMs || docMs > endMs) return
     }
+    // Expired invoices (voided or reissued) are neither revenue nor outstanding;
+    // one that expired after the range's end was still owed within it.
+    const status = paymentStatus(data, endMs ?? null)
+    if (status === 'expired') return
     const fileNumber = decodeFileNumberParam(d.ref.parent.parent.id)
     facilitiesWithFinance.add(fileNumber)
     const amount = Number(data.amount) || 0
-    const isPaid = data.payment_status !== 'unpaid'
+    const isPaid = status === 'paid'
     const type   = data.payment_type ?? ''
 
     if (byType[type]) byType[type].facilities.add(fileNumber)

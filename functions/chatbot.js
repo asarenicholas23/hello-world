@@ -387,6 +387,7 @@ async function finance_summary(data, args) {
   let billed = 0; let paid = 0
   for (const r of rows) {
     const a = Number(r.amount) || 0
+    if (r.payment_status === 'expired') continue // voided or reissued: neither paid nor owed
     const isPaid = (r.payment_status ?? 'paid') !== 'unpaid'
     billed += a; if (isPaid) paid += a
     const g = (groups[groupKey(r)] ??= { billed: 0, paid: 0, unpaid: 0, records: 0 })

@@ -35,6 +35,14 @@ export default function FinanceTab({ fileNumber, role, dataAccess, facility }) {
   }
 
   const canEdit = hasFullDataAccess(role, dataAccess) || role === 'finance'
+  // Records without payment_status are treated as paid (same rule as the rest of the app).
+  const isPaid = (r) => (r.payment_status ?? 'paid') !== 'unpaid'
+  const money = (n) => Number(n ?? 0).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const totals = records.reduce((t, r) => {
+    const amt = Number(r.amount) || 0
+    if (isPaid(r)) { t.paid += amt; t.paidCount++ } else { t.unpaid += amt; t.unpaidCount++ }
+    return t
+  }, { paid: 0, unpaid: 0, paidCount: 0, unpaidCount: 0 })
   const canDelete = ADMIN_ROLES.has(role) || role === 'finance'
 
   if (loading) return <div className="tab-loading"><Spinner size={24} /></div>
@@ -52,17 +60,35 @@ export default function FinanceTab({ fileNumber, role, dataAccess, facility }) {
 
       <ActFinancePanel facility={facility} fileNumber={fileNumber} financeRecords={records} />
 
+      {records.length > 0 && (
+        <div className="finance-status-summary">
+          <div className="finance-status-summary__item finance-status-summary__item--paid">
+            <span className="finance-status-summary__label">Paid ({totals.paidCount})</span>
+            <span className="finance-status-summary__value">GHS {money(totals.paid)}</span>
+          </div>
+          <div className={`finance-status-summary__item finance-status-summary__item--${totals.unpaidCount ? 'unpaid' : 'clear'}`}>
+            <span className="finance-status-summary__label">Unpaid ({totals.unpaidCount})</span>
+            <span className="finance-status-summary__value">GHS {money(totals.unpaid)}</span>
+          </div>
+        </div>
+      )}
+
       {records.length === 0 ? (
         <div className="tab-empty">No finance records yet.</div>
       ) : (
         <div className="record-list">
           {records.map((r) => (
-            <div key={r.id} className="record-item">
+            <div key={r.id} className={`record-item finance-record finance-record--${isPaid(r) ? 'paid' : 'unpaid'}`}>
               <div className="record-item__header">
                 <span className="record-item__title">
-                  {r.currency} {Number(r.amount ?? 0).toLocaleString('en-GH', { minimumFractionDigits: 2 })}
+                  {r.currency} {money(r.amount)}
                 </span>
-                <span className="record-badge" style={{ background: '#f0fdf4', color: '#166534' }}>{r.payment_type}</span>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <span className={`finance-status-badge finance-status-badge--${isPaid(r) ? 'paid' : 'unpaid'}`}>
+                    {isPaid(r) ? 'Paid' : 'Unpaid'}
+                  </span>
+                  {r.payment_type && <span className="record-badge" style={{ background: '#f3f4f6', color: '#374151' }}>{r.payment_type}</span>}
+                </div>
               </div>
               <div className="record-item__meta">
                 <span>Date: {fmtDate(r.date)}</span>

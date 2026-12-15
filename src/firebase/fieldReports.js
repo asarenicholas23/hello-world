@@ -4,6 +4,7 @@ import {
 } from 'firebase/firestore'
 import { db, auth } from './config'
 import { decodeFileNumberParam, facilityDocId } from '../utils/fileNumbers'
+import { clearReissueLinks } from './subrecords'
 
 const COL = () => collection(db, 'field_reports')
 
@@ -258,6 +259,7 @@ export async function deleteFacilityRecord(category, fileNumber, record) {
   if (category === 'screenings' && record.from_field_report) {
     return updateFieldReport(record.field_report_id, { screening: null }, auth.currentUser?.uid ?? null)
   }
+  if (category === 'finance') await clearReissueLinks(fileNumber, record.id)
   return deleteDoc(doc(db, 'facilities', facilityDocId(fileNumber), category, record.id))
 }
 

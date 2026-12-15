@@ -26,11 +26,17 @@ export default function FinanceTab({ fileNumber, role, dataAccess, facility }) {
   }
 
   async function handleDelete(id) {
-    if (!window.confirm('Delete this finance record?\nThis cannot be undone.')) return
+    const rec = records.find((r) => r.id === id)
+    const note = rec?.reissue_of
+      ? '\n\nThis is a reissued invoice. The invoice it replaced will stay Expired; edit it afterwards if it should be unpaid again.'
+      : rec?.replaced_by ? '\n\nThis invoice was reissued. The reissued invoice will no longer show a link back to it.' : ''
+    if (!window.confirm(`Delete this finance record?\nThis cannot be undone.${note}`)) return
     setDeletingId(id)
     try {
       await deleteSubRecord(fileNumber, 'finance', id)
-      setRecords((p) => p.filter((r) => r.id !== id))
+      setRecords((p) => p.filter((r) => r.id !== id).map((r) => (
+        r.replaced_by === id ? { ...r, replaced_by: undefined } : r.reissue_of === id ? { ...r, reissue_of: undefined } : r
+      )))
     } catch { alert('Failed to delete. Try again.') }
     finally { setDeletingId(null) }
   }

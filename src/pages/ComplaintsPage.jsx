@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useDrillDown, useSessionState, claimDrill } from '../hooks/useSessionState'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { Plus, Search, Edit2, Trash2, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
@@ -34,16 +35,21 @@ export default function ComplaintsPage() {
   const [records, setRecords]     = useState([])
   const [loading, setLoading]     = useState(true)
   const [error, setError]         = useState('')
-  const [search, setSearch]       = useState('')
-  const [statusFilter, setStatusFilter] = useState('')
-  const [officerFilter, setOfficerFilter] = useState(location.state?.officerUid ?? '')
+  // Filters are kept for this browser tab; a link with filters (drill-down) sets them once.
+  const F = 'filters:complaints'
+  const drill = useDrillDown(F)
+  const [search, setSearch]       = useSessionState(`${F}:search`, '', { drill })
+  const [statusFilter, setStatusFilter] = useSessionState(`${F}:status`, '', { drill, linkValue: location.state?.statusFilter })
+  const [officerFilter, setOfficerFilter] = useSessionState(`${F}:officer`, '', { drill, linkValue: location.state?.officerUid })
   const [expanded, setExpanded]   = useState(null)
   const [deletingId, setDeletingId] = useState(null)
 
   useEffect(() => {
+    if (!claimDrill(F, location)) return // a drill-down link followed while on this page
+    setSearch('')
     setOfficerFilter(location.state?.officerUid ?? '')
     setStatusFilter(location.state?.statusFilter ?? '')
-  }, [location.key])
+  }, [location.key]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     listComplaints()
@@ -131,7 +137,7 @@ export default function ComplaintsPage() {
             </span>
           )}
           <button className="btn btn--ghost btn--xs" onClick={() => { setOfficerFilter(''); setStatusFilter(''); setSearch('') }}>
-            Clear all
+            Clear filters
           </button>
         </div>
       )}

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { Capacitor } from '@capacitor/core'
-import { AlertCircle, Search, ChevronDown, ChevronUp, Plus, Loader, UserCheck, Edit2, Trash2, MessageSquare, FileText, LayoutGrid, Table2, Pencil, Unlink } from 'lucide-react'
+import { AlertCircle, Search, ChevronDown, ChevronUp, Plus, Loader, UserCheck, Edit2, Trash2, MessageSquare, FileText, LayoutGrid, Table2, Pencil, Unlink, X } from 'lucide-react'
+import { useDrillDown, useSessionState } from '../hooks/useSessionState'
 import { useAuth } from '../context/AuthContext'
 import { listFieldReportsWithFacilityEnforcement, updateFieldReport, deleteFieldReport, moveReportScreeningToFacility, unlinkFieldReport } from '../firebase/fieldReports'
 import { getFacility, createFacilityWithId } from '../firebase/facilities'
@@ -57,11 +58,17 @@ export default function FieldReportsPage() {
   const [reports, setReports]   = useState([])
   const [loading, setLoading]   = useState(true)
   const [error, setError]       = useState('')
-  const [search, setSearch]     = useState('')
-  const [typeFilter, setTypeFilter] = useState(location.state?.typeFilter ?? '')
-  const [reportingFilter, setReportingFilter] = useState('')
-  const [dateFrom, setDateFrom] = useState('')
-  const [dateTo,   setDateTo]   = useState('')
+  // Filters are kept for this browser tab, so they're still set after opening a report.
+  const drill = useDrillDown('filters:field-reports')
+  const [search, setSearch]     = useSessionState('filters:field-reports:search', '', { drill })
+  const [typeFilter, setTypeFilter] = useSessionState('filters:field-reports:type', '', { drill, linkValue: location.state?.typeFilter })
+  const [reportingFilter, setReportingFilter] = useSessionState('filters:field-reports:reporting', '', { drill })
+  const [dateFrom, setDateFrom] = useSessionState('filters:field-reports:from', '', { drill })
+  const [dateTo,   setDateTo]   = useSessionState('filters:field-reports:to', '', { drill })
+  const filtersActive = Boolean(search || typeFilter || reportingFilter || dateFrom || dateTo)
+  function clearFilters() {
+    setSearch(''); setTypeFilter(''); setReportingFilter(''); setDateFrom(''); setDateTo('')
+  }
   const [viewMode, setViewMode] = useState(() => localStorage.getItem(VIEW_STORAGE_KEY) ?? DEFAULT_VIEW)
   const [editMode, setEditMode] = useState(false)
   const [expanded, setExpanded] = useState(null)
@@ -389,9 +396,9 @@ export default function FieldReportsPage() {
           <span style={{ fontSize: 12, color: '#6b7280', whiteSpace: 'nowrap' }}>To</span>
           <input className="input" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} style={{ width: 136 }} />
         </div>
-        {(dateFrom || dateTo) && (
-          <button className="btn btn--ghost btn--sm" onClick={() => { setDateFrom(''); setDateTo('') }}>
-            Clear dates
+        {filtersActive && (
+          <button className="btn btn--ghost btn--sm" onClick={clearFilters}>
+            <X size={13} /> Clear filters
           </button>
         )}
         <div className="view-toggle">

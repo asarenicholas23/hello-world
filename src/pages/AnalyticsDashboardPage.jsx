@@ -6,7 +6,7 @@ import {
 } from 'recharts'
 import {
   ArrowLeft, Banknote, BookOpen, Building2, CalendarDays, Download, FileText,
-  Gavel, Plus, RefreshCw, Search, ShieldCheck, TrendingUp, WalletCards,
+  Gavel, Plus, RefreshCw, Search, ShieldCheck, TrendingUp, WalletCards, X,
 } from 'lucide-react'
 import { buildFacilityMap, getCrossRecords } from '../firebase/dashboard'
 import { listEnvEducation } from '../firebase/envEducation'
@@ -23,6 +23,7 @@ import Spinner from '../components/Spinner'
 import { buildCapacityIndex } from '../utils/capacity'
 import { buildFeeContext, buildRevenueForecast, SOURCE_NAMES } from '../utils/revenueForecast'
 import { paymentStatus as invoiceStatus, PAYMENT_STATUS_LABEL } from '../utils/financeStatus'
+import { useSessionState } from '../hooks/useSessionState'
 
 const TABS = [
   { key: 'finance', label: 'Finance', icon: Banknote, route: '/finance' },
@@ -255,18 +256,20 @@ export default function AnalyticsDashboardPage() {
   const [error, setError] = useState('')
   const [warnings, setWarnings] = useState([])
 
-  const [activeTab, setActiveTab] = useState('finance')
-  const [financeMode, setFinanceMode] = useState('forecast')
-  const [period, setPeriod] = useState('year')
+  // Kept for this browser tab, so they're still set after drilling into a list and coming back.
+  const A = 'filters:analytics'
+  const [activeTab, setActiveTab] = useSessionState(`${A}:tab`, 'finance')
+  const [financeMode, setFinanceMode] = useSessionState(`${A}:financeMode`, 'forecast')
+  const [period, setPeriod] = useSessionState(`${A}:period`, 'year')
   const initialRange = useMemo(() => getFuturePeriodRange('year'), [])
-  const [dateFrom, setDateFrom] = useState(dateInput(initialRange.from))
-  const [dateTo, setDateTo] = useState(dateInput(initialRange.to))
-  const [sector, setSector] = useState('')
-  const [district, setDistrict] = useState('')
-  const [search, setSearch] = useState('')
-  const [extraFilter, setExtraFilter] = useState(null)
-  const [includeBacklog, setIncludeBacklog] = useState(true)
-  const [includePenalty, setIncludePenalty] = useState(false)
+  const [dateFrom, setDateFrom] = useSessionState(`${A}:from`, () => dateInput(initialRange.from))
+  const [dateTo, setDateTo] = useSessionState(`${A}:to`, () => dateInput(initialRange.to))
+  const [sector, setSector] = useSessionState(`${A}:sector`, '')
+  const [district, setDistrict] = useSessionState(`${A}:district`, '')
+  const [search, setSearch] = useSessionState(`${A}:search`, '')
+  const [extraFilter, setExtraFilter] = useSessionState(`${A}:extra`, null)
+  const [includeBacklog, setIncludeBacklog] = useSessionState(`${A}:backlog`, true)
+  const [includePenalty, setIncludePenalty] = useSessionState(`${A}:penalty`, false)
 
   useEffect(() => {
     let cancelled = false
@@ -659,7 +662,9 @@ export default function AnalyticsDashboardPage() {
         </select>
         <input type="date" value={dateFrom} onChange={(e) => { setPeriod('custom'); setDateFrom(e.target.value) }} />
         <input type="date" value={dateTo} onChange={(e) => { setPeriod('custom'); setDateTo(e.target.value) }} />
-        <button onClick={() => { setPeriod('all'); setDateFrom(''); setDateTo('') }}>Clear Dates</button>
+        <button onClick={() => { setSector(''); setDistrict(''); setSearch(''); setExtraFilter(null); applyPeriod('year') }} title="Reset sector, district, click filters and dates (back to this year)">
+          <X size={14} /> Clear filters
+        </button>
         <button onClick={() => download(exportAnalyticsCsv(activeTab, financeMode, analytics, filteredDomainRows), `epa-${activeTab}-${financeMode ?? 'analytics'}-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv')}>
           <Download size={14} /> Export
         </button>
@@ -677,7 +682,7 @@ export default function AnalyticsDashboardPage() {
           {extraFilter && (
             <span className="filter-pill">{describeExtraFilter(extraFilter)}<button onClick={() => setExtraFilter(null)}>✕</button></span>
           )}
-          <button className="analytics-crossfilter-clear" onClick={() => { setSector(''); setDistrict(''); setExtraFilter(null) }}>Clear all</button>
+          <button className="analytics-crossfilter-clear" onClick={() => { setSector(''); setDistrict(''); setExtraFilter(null) }}>Clear these</button>
         </div>
       )}
 

@@ -6,6 +6,7 @@ import { listFieldReports } from '../firebase/fieldReports'
 import { facilityPath } from '../utils/fileNumbers'
 import { SECTORS, DISTRICTS, SECTOR_COLORS } from '../data/constants'
 import Spinner from '../components/Spinner'
+import { useSessionState } from '../hooks/useSessionState'
 
 const SUBRECORD_CATEGORIES = ['screenings', 'site_verifications', 'monitoring', 'enforcement']
 
@@ -271,16 +272,17 @@ export default function VisitReportsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError]     = useState('')
 
-  const [search,   setSearch]   = useState('')
-  const [sector,   setSector]   = useState('')
-  const [district, setDistrict] = useState('')
-  const [registeredFilter, setRegisteredFilter] = useState('')
-  const [permitFilter,     setPermitFilter]     = useState('')
-  const [reportedFilter,   setReportedFilter]   = useState('')
-  const [financeFilter,    setFinanceFilter]    = useState('')
-  const [visitTypeFilter,  setVisitTypeFilter]  = useState('')
-  const [dateFrom, setDateFrom] = useState(jan1ThisYear())
-  const [dateTo,   setDateTo]   = useState('')
+  const [search, setSearch] = useSessionState('filters:visit-reports:search', '')
+  const [sector, setSector] = useSessionState('filters:visit-reports:sector', '')
+  const [district, setDistrict] = useSessionState('filters:visit-reports:district', '')
+  const [registeredFilter, setRegisteredFilter] = useSessionState('filters:visit-reports:registeredFilter', '')
+  const [permitFilter, setPermitFilter] = useSessionState('filters:visit-reports:permitFilter', '')
+  const [reportedFilter, setReportedFilter] = useSessionState('filters:visit-reports:reportedFilter', '')
+  const [financeFilter, setFinanceFilter] = useSessionState('filters:visit-reports:financeFilter', '')
+  const [visitTypeFilter, setVisitTypeFilter] = useSessionState('filters:visit-reports:visitTypeFilter', '')
+  // Kept for this browser tab, so they're still set after opening a facility.
+  const [dateFrom, setDateFrom] = useSessionState('filters:visit-reports:dateFrom', jan1ThisYear)
+  const [dateTo,   setDateTo]   = useSessionState('filters:visit-reports:dateTo', '')
 
   useEffect(() => {
     async function load() {
@@ -391,7 +393,7 @@ export default function VisitReportsPage() {
                 setDateFrom(jan1ThisYear()); setDateTo('')
               }}
             >
-              Clear all
+              Clear filters
             </button>
           )}
         </div>

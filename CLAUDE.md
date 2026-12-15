@@ -217,6 +217,10 @@ node scripts/seed.cjs
 - Finance `payment_status` can be `expired` (not paid, voided): `expired_on`, and `replaced_by` → the reissued invoice, which has `reissue_of`. Finance tab "Expire & reissue" on an unpaid invoice opens a prefilled new invoice; saving marks the old one expired on the new one's date.
 - Status logic lives in `src/utils/financeStatus.js` (`paymentStatus(record, asOfMs)`): expired = neither paid nor owed, left out of billed totals; with `asOfMs` (a report's end date) an invoice that expired later counts as unpaid. Analytics, the records list, dashboard stats, Visit Reports, the forecast, Osei and the export script follow it (`revenueForecast.js` and `chatbot.js` check `'expired'` inline because they run in Functions).
 
+## List filters persist
+
+- List pages keep their filters in `sessionStorage` for the browser tab (`src/hooks/useSessionState.js`, keys `filters:<page>:…`), so opening a record and coming back restores them: Field Reports, records lists (`filters:records:<module>`, one set per list), Facilities, Visit Reports, Complaints, Environmental Education, Analytics, Home date range. A link that carries filters in `location.state` (dashboard drill-down) applies them once (`useDrillDown` / `claimDrill`, keyed by `location.key`); Back to that entry restores what was saved. Each page has a "Clear filters" button.
+
 ## Backup & Recovery
 
 - Page `/backups` (sidebar "System" group) for Area Head, Admin and I.T (role or `extra_roles`). Code: `functions/backup/` and `src/pages/BackupsPage.jsx`.

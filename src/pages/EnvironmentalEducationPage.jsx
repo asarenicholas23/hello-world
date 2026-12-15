@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useDrillDown, useSessionState, claimDrill } from '../hooks/useSessionState'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { Plus, Search, Edit2, Trash2, AlertCircle, ChevronDown, ChevronUp, Users, Image } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
@@ -36,22 +37,27 @@ export default function EnvironmentalEducationPage() {
   const [records, setRecords]       = useState([])
   const [loading, setLoading]       = useState(true)
   const [error, setError]           = useState('')
-  const [search, setSearch]         = useState('')
-  const [typeFilter, setTypeFilter] = useState('')
-  const [officerFilter, setOfficerFilter] = useState(location.state?.officerUid ?? '')
-  const [districtFilter, setDistrictFilter] = useState(location.state?.district ?? '')
-  const [dateFrom, setDateFrom] = useState(location.state?.dateFrom ?? '')
-  const [dateTo, setDateTo] = useState(location.state?.dateTo ?? '')
+  // Filters are kept for this browser tab; a link with filters (drill-down) sets them once.
+  const F = 'filters:env-education'
+  const drill = useDrillDown(F)
+  const [search, setSearch]         = useSessionState(`${F}:search`, '', { drill })
+  const [typeFilter, setTypeFilter] = useSessionState(`${F}:type`, '', { drill, linkValue: location.state?.typeFilter })
+  const [officerFilter, setOfficerFilter] = useSessionState(`${F}:officer`, '', { drill, linkValue: location.state?.officerUid })
+  const [districtFilter, setDistrictFilter] = useSessionState(`${F}:district`, '', { drill, linkValue: location.state?.district })
+  const [dateFrom, setDateFrom] = useSessionState(`${F}:from`, '', { drill, linkValue: location.state?.dateFrom })
+  const [dateTo, setDateTo] = useSessionState(`${F}:to`, '', { drill, linkValue: location.state?.dateTo })
   const [expanded, setExpanded]     = useState(null)
   const [deletingId, setDeletingId] = useState(null)
 
   useEffect(() => {
+    if (!claimDrill(F, location)) return // a drill-down link followed while on this page
+    setSearch('')
     setOfficerFilter(location.state?.officerUid ?? '')
     setTypeFilter(location.state?.typeFilter ?? '')
     setDistrictFilter(location.state?.district ?? '')
     setDateFrom(location.state?.dateFrom ?? '')
     setDateTo(location.state?.dateTo ?? '')
-  }, [location.key])
+  }, [location.key]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     listEnvEducation()
@@ -170,7 +176,7 @@ export default function EnvironmentalEducationPage() {
             </span>
           )}
           <button className="btn btn--ghost btn--xs" onClick={() => { setOfficerFilter(''); setTypeFilter(''); setDistrictFilter(''); setDateFrom(''); setDateTo(''); setSearch('') }}>
-            Clear all
+            Clear filters
           </button>
         </div>
       )}

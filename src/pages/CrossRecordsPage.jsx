@@ -1,8 +1,9 @@
 import { Timestamp } from 'firebase/firestore'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { claimDrill, readSession, writeSession } from '../hooks/useSessionState'
 import { useNavigate, useParams, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { Search, AlertCircle, Download, Plus, LayoutGrid, Table2, Trash2, Pencil } from 'lucide-react'
+import { Search, AlertCircle, Download, Plus, LayoutGrid, Table2, Trash2, Pencil, X } from 'lucide-react'
 import { getCrossRecords, buildFacilityMap } from '../firebase/dashboard'
 import { updateSubRecord } from '../firebase/subrecords'
 import { deleteFacilityRecord } from '../firebase/fieldReports'
@@ -255,20 +256,59 @@ export default function CrossRecordsPage() {
   const [deletingSelected, setDeletingSelected] = useState(false)
   const [financeEditMode, setFinanceEditMode] = useState(false)
 
-  // Re-sync filters on every navigation (handles same-route re-navigation)
+  // Filters per list, kept for this browser tab: coming back from a record
+  // restores them. A link that carries filters (dashboard drill-down) sets them
+  // once; Back to that same entry then restores what was saved.
+  const filterKey = `filters:records:${collection}`
+  const skipSaveRef = useRef(false)
   useEffect(() => {
-    setStatusFilter(location.state?.statusFilter ?? '')
-    setOfficerFilter(location.state?.officerUid ?? '')
-    setPaymentTypeFilter(location.state?.paymentType ?? '')
-    setPaymentStatusFilter(location.state?.paymentStatus ?? '')
-    setSectorFilter(location.state?.sectorPrefix ?? '')
-    setDistrictFilter(location.state?.district ?? '')
-    setActionFilter(location.state?.actionFilter ?? '')
-    setComplianceFilter(location.state?.complianceFilter ?? '')
-    setDateFrom(location.state?.dateFrom ?? '')
-    setDateTo(location.state?.dateTo ?? '')
-    setPermitDateField(location.state?.permitDateField ?? 'expiry_date')
-  }, [location.key])
+    const st = location.state ?? {}
+    const fromLink = {
+      search: '',
+      statusFilter: st.statusFilter ?? '',
+      officerFilter: st.officerUid ?? '',
+      paymentTypeFilter: st.paymentType ?? '',
+      paymentStatusFilter: st.paymentStatus ?? '',
+      sectorFilter: st.sectorPrefix ?? '',
+      districtFilter: st.district ?? '',
+      actionFilter: st.actionFilter ?? '',
+      complianceFilter: st.complianceFilter ?? '',
+      dateFrom: st.dateFrom ?? '',
+      dateTo: st.dateTo ?? '',
+      permitDateField: st.permitDateField ?? 'expiry_date',
+    }
+    const f = claimDrill(filterKey, location) ? fromLink : { ...fromLink, ...(readSession(filterKey) ?? {}) }
+    writeSession(filterKey, f)
+    skipSaveRef.current = true
+    setSearch(f.search)
+    setStatusFilter(f.statusFilter)
+    setOfficerFilter(f.officerFilter)
+    setPaymentTypeFilter(f.paymentTypeFilter)
+    setPaymentStatusFilter(f.paymentStatusFilter)
+    setSectorFilter(f.sectorFilter)
+    setDistrictFilter(f.districtFilter)
+    setActionFilter(f.actionFilter)
+    setComplianceFilter(f.complianceFilter)
+    setDateFrom(f.dateFrom)
+    setDateTo(f.dateTo)
+    setPermitDateField(f.permitDateField)
+  }, [location.key, filterKey]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (skipSaveRef.current) { skipSaveRef.current = false; return }
+    writeSession(filterKey, {
+      search, statusFilter, officerFilter, paymentTypeFilter, paymentStatusFilter, sectorFilter,
+      districtFilter, actionFilter, complianceFilter, dateFrom, dateTo, permitDateField,
+    })
+  }, [search, statusFilter, officerFilter, paymentTypeFilter, paymentStatusFilter, sectorFilter, districtFilter, actionFilter, complianceFilter, dateFrom, dateTo, permitDateField]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const filtersActive = Boolean(search || officerFilter || (collection === 'permits' && statusFilter) || paymentTypeFilter
+    || paymentStatusFilter || sectorFilter || districtFilter || actionFilter || complianceFilter || dateFrom || dateTo)
+  function clearFilters() {
+    setSearch(''); setStatusFilter(''); setOfficerFilter(''); setPaymentTypeFilter(''); setPaymentStatusFilter('')
+    setSectorFilter(''); setDistrictFilter(''); setActionFilter(''); setComplianceFilter('')
+    setDateFrom(''); setDateTo('')
+  }
 
   useEffect(() => {
     async function load() {
@@ -667,7 +707,7 @@ export default function CrossRecordsPage() {
         )}
       </div>
 
-      {(officerFilter || (collection === 'permits' && statusFilter) || paymentTypeFilter || paymentStatusFilter || sectorFilter || districtFilter || actionFilter || complianceFilter || dateFrom || dateTo) && (
+      {filtersActive && (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
           {officerFilter && (
             <span className="filter-pill">
@@ -728,6 +768,9 @@ export default function CrossRecordsPage() {
               <button onClick={() => { setDateFrom(''); setDateTo('') }}>✕</button>
             </span>
           )}
+          <button className="btn btn--ghost btn--sm" onClick={clearFilters}>
+            <X size={13} /> Clear filters
+          </button>
         </div>
       )}
 

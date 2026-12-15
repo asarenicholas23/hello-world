@@ -22,6 +22,7 @@ import {
   hasFullDataAccess,
 } from '../data/constants'
 import { facilityPath } from '../utils/fileNumbers'
+import { useSessionState } from '../hooks/useSessionState'
 
 const FIELD_CARDS = [
   { icon: Building2,    color: '#1d4ed8', bg: '#eff6ff', title: 'Facilities',        path: '/facilities',         desc: 'Browse registered facilities.' },
@@ -70,10 +71,11 @@ export default function Home() {
   const [financeStats, setFinanceStats] = useState(null)
   const [complianceRows, setComplianceRows] = useState(null)
 
-  const [dateFrom, setDateFrom]     = useState('')
-  const [dateTo, setDateTo]         = useState('')
-  const [activeFrom, setActiveFrom] = useState(null)
-  const [activeTo, setActiveTo]     = useState(null)
+  // Date filter kept for this browser tab, so it's still applied after opening a list.
+  const [dateFrom, setDateFrom]     = useSessionState('filters:home:from', '')
+  const [dateTo, setDateTo]         = useSessionState('filters:home:to', '')
+  const [activeFrom, setActiveFrom] = useSessionState('filters:home:activeFrom', null)
+  const [activeTo, setActiveTo]     = useSessionState('filters:home:activeTo', null)
 
   function applyDateFilter() {
     setActiveFrom(dateFrom ? new Date(dateFrom).getTime() : null)

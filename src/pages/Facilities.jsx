@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { Capacitor } from '@capacitor/core'
-import { Building2, MapPin, Phone, Plus, Search, User, AlertCircle, Clock, Trash2, CheckCircle, LayoutGrid, Table2, MessageSquare, PackageCheck, Download } from 'lucide-react'
+import { Building2, MapPin, Phone, Plus, Search, User, AlertCircle, Clock, Trash2, CheckCircle, LayoutGrid, Table2, MessageSquare, PackageCheck, Download, X } from 'lucide-react'
+import { useDrillDown, useSessionState, claimDrill } from '../hooks/useSessionState'
 import { useAuth } from '../context/AuthContext'
 import { useSync } from '../context/SyncContext'
 import { listFacilities, deleteFacility } from '../firebase/facilities'
@@ -110,31 +111,37 @@ export default function Facilities() {
   const [actionError, setActionError] = useState('')
   const draftSaved = location.state?.draftSaved ?? false
 
-  const [search, setSearch]                 = useState('')
-  const [searchField, setSearchField]       = useState('')
-  const [sectorFilter, setSectorFilter]     = useState('')
-  const [subSectorFilter, setSubSectorFilter] = useState(location.state?.subSector ?? '')
-  const [districtFilter, setDistrictFilter] = useState('')
-  const [permitFilter, setPermitFilter]     = useState(location.state?.permitFilter ?? '')
-  const [officerFilter, setOfficerFilter]   = useState(location.state?.officerUid ?? '')
+  // Filters are kept for this browser tab, so they're still set after opening a facility.
+  // A link with filters (dashboard drill-down) sets them once.
+  const F = 'filters:facilities'
+  const drill = useDrillDown(F)
+  const [search, setSearch]                 = useSessionState(`${F}:search`, '', { drill })
+  const [searchField, setSearchField]       = useSessionState(`${F}:searchField`, '', { drill })
+  const [sectorFilter, setSectorFilter]     = useSessionState(`${F}:sector`, '', { drill })
+  const [subSectorFilter, setSubSectorFilter] = useSessionState(`${F}:subSector`, '', { drill, linkValue: location.state?.subSector })
+  const [districtFilter, setDistrictFilter] = useSessionState(`${F}:district`, '', { drill })
+  const [permitFilter, setPermitFilter]     = useSessionState(`${F}:permit`, '', { drill, linkValue: location.state?.permitFilter })
+  const [officerFilter, setOfficerFilter]   = useSessionState(`${F}:officer`, '', { drill, linkValue: location.state?.officerUid })
 
-  // Re-sync on every navigation (handles same-route re-navigation)
+  // A drill-down link followed while already on this page.
   useEffect(() => {
-    const nextOfficer = location.state?.officerUid ?? ''
-    const nextPermit = location.state?.permitFilter ?? ''
+    if (!claimDrill(F, location)) return
     let cancelled = false
     Promise.resolve().then(() => {
-      if (!cancelled) setOfficerFilter((current) => current === nextOfficer ? current : nextOfficer)
-      if (!cancelled) setPermitFilter((current) => current === nextPermit ? current : nextPermit)
+      if (cancelled) return
+      setSearch(''); setSearchField(''); setSectorFilter(''); setDistrictFilter('')
+      setSubSectorFilter(location.state?.subSector ?? '')
+      setPermitFilter(location.state?.permitFilter ?? '')
+      setOfficerFilter(location.state?.officerUid ?? '')
     })
     return () => { cancelled = true }
-  }, [location.key, location.state?.officerUid, location.state?.permitFilter])
+  }, [location.key]) // eslint-disable-line react-hooks/exhaustive-deps
   const [permitStatusMap, setPermitStatusMap] = useState(null)
   const [permitMapLoading, setPermitMapLoading] = useState(false)
   const [permitReadySet, setPermitReadySet]   = useState(null)
   const [readySetLoading, setReadySetLoading] = useState(false)
-  const [readyFilter, setReadyFilter]         = useState(false)
-  const [sort, setSort]   = useState('newest')
+  const [readyFilter, setReadyFilter]         = useSessionState(`${F}:ready`, false, { drill })
+  const [sort, setSort]   = useSessionState(`${F}:sort`, 'newest')
   const [view, setView]   = useState(() => localStorage.getItem(VIEW_STORAGE_KEY) ?? DEFAULT_VIEW)
   const [selectedIds, setSelectedIds] = useState([])
   const [deletingSelected, setDeletingSelected] = useState(false)
@@ -510,7 +517,7 @@ export default function Facilities() {
             className="btn btn--ghost btn--xs"
             onClick={() => { setSectorFilter(''); setSubSectorFilter(''); setDistrictFilter(''); setPermitFilter(''); setOfficerFilter(''); setSearch(''); setSearchField(''); setReadyFilter(false) }}
           >
-            Clear all
+            <X size={12} /> Clear filters
           </button>
         </div>
       )}

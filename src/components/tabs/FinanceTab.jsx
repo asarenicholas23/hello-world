@@ -46,7 +46,11 @@ export default function FinanceTab({ fileNumber, role, dataAccess, facility }) {
     return t
   }, { paid: 0, unpaid: 0, expired: 0, paidCount: 0, unpaidCount: 0, expiredCount: 0 })
   const byId = new Map(records.map((r) => [r.id, r]))
-  const shortDate = (id) => fmtDate(byId.get(id)?.date)
+  // "15 Jan 2026, GHS 2,000.00" for the linked invoice (amounts can differ).
+  const shortDate = (id) => {
+    const o = byId.get(id)
+    return `${fmtDate(o?.date)}, ${o?.currency ?? 'GHS'} ${money(o?.amount)}`
+  }
   const canDelete = ADMIN_ROLES.has(role) || role === 'finance'
 
   if (loading) return <div className="tab-loading"><Spinner size={24} /></div>
@@ -106,7 +110,7 @@ export default function FinanceTab({ fileNumber, role, dataAccess, facility }) {
                 {r.reference_number && <span>Ref: {r.reference_number}</span>}
                 {paymentStatus(r) === 'expired' && r.expired_on && <span>Expired: {fmtDate(r.expired_on)}</span>}
                 {r.replaced_by && <span>Reissued: {byId.has(r.replaced_by) ? shortDate(r.replaced_by) : 'yes'}</span>}
-                {r.reissue_of && <span>Reissue of invoice dated {byId.has(r.reissue_of) ? shortDate(r.reissue_of) : '—'}</span>}
+                {r.reissue_of && <span>Reissue of: {byId.has(r.reissue_of) ? shortDate(r.reissue_of) : '—'}</span>}
               </div>
               {r.notes && <div className="record-item__note">{r.notes}</div>}
               {(r.invoice_url || r.receipt_url) && (

@@ -258,6 +258,7 @@ export default function FinanceForm() {
             Reissuing the {reissueSource.payment_type || 'invoice'} of {reissueSource.currency ?? 'GHS'} {Number(reissueSource.amount ?? 0).toLocaleString('en-GH')}
             {' '}dated {reissueSource.date?.toDate?.().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) ?? '—'}.
             {' '}When you save, that invoice is marked <strong>Expired</strong> on this new invoice&apos;s date (unless it already is).
+            {' '}The amount below is copied from it; change it if the new invoice is for a different amount. The old invoice keeps its own amount.
           </div>
         )}
         {isEditing && links.reissue_of && <div className="finance-link-note">This invoice is a reissue of an earlier, expired invoice.</div>}

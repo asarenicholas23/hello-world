@@ -279,3 +279,49 @@ export async function moveReportScreeningToFacility(report, fileNumber, userId) 
   await updateFieldReport(report.id, { screening: null, screening_ref: { file_number: fileNumber, id: ref.id } }, userId)
   return ref.id
 }
+
+// Undo a link between a field report and a facility (e.g. it was linked to the
+// wrong file number). Takes back what linking put on the facility:
+//  - the report's screening, if it was moved there (`screening_ref`): it goes
+//    back inside the report and the facility copy is deleted;
+//  - invoices made from the report's fee fields (`source: 'field_report'`,
+//    `source_record_id` = report id): deleted from the facility (the fee fields
+//    stay on the report and sync again when it is linked and saved).
+// The report keeps `unlinked_from` for the record. Returns what was taken back.
+export async function unlinkFieldReport(report, userId) {
+  const fileNumber = report.assigned_file_number
+  if (!fileNumber) return { screening: false, invoices: 0, patch: {} }
+  const facId = facilityDocId(fileNumber)
+  const patch = {
+    assigned_file_number: null,
+    unlinked_from: { file_number: fileNumber, at: new Date().toISOString(), by: userId },
+  }
+
+  let screening = false
+  if (report.screening_ref?.id) {
+    const ref = doc(db, 'facilities', facilityDocId(report.screening_ref.file_number), 'screenings', report.screening_ref.id)
+    const snap = await getDoc(ref)
+    if (snap.exists() && snap.data().from_field_report_id === report.id) {
+      const { from_field_report_id: _drop, ...data } = snap.data()
+      patch.screening = data
+      patch.screening_ref = null
+      await updateFieldReport(report.id, patch, userId)
+      await deleteDoc(ref)
+      screening = true
+    }
+  }
+  if (!screening) await updateFieldReport(report.id, patch, userId)
+
+  const financeSnap = await getDocs(query(
+    collection(db, 'facilities', facId, 'finance'),
+    where('source_record_id', '==', report.id),
+  ))
+  const invoices = financeSnap.docs.filter((d) => d.data().source === 'field_report')
+  await Promise.all(invoices.map((d) => deleteDoc(d.ref)))
+  if (invoices.length) {
+    patch.processing_fee_finance_id = null
+    patch.permit_fee_finance_id = null
+    await updateFieldReport(report.id, { processing_fee_finance_id: null, permit_fee_finance_id: null }, userId)
+  }
+  return { screening, invoices: invoices.length, patch }
+}

@@ -210,6 +210,7 @@ node scripts/seed.cjs
 - Facility `enforcement` sub-records are legacy. `scripts/reconcileFieldVisits.cjs` (dry run by default, `--write`) moved/merged them and the linked-report screenings on 2026-12-14; re-run if any reappear. Leftovers show with `legacy: true` / `from_field_report: true`. Delete from facility screens via `deleteFacilityRecord`.
 - Field report form: officers creating an enforcement report see facility info, enforcement (incl. date letter served) and the optional screening only. "Office use: reporting & fees" (date reported, reporting status, fees) shows for admin/finance on walk-ins and when editing an existing report, collapsed for enforcement.
 - Renaming a facility's file number also moves its linked field reports.
+- **Unlink** (Field Reports card and facility Enforcement tab, full data access): `unlinkFieldReport` clears `assigned_file_number`, brings a moved screening back into the report and deletes the facility invoices synced from the report (`source: 'field_report'`, `source_record_id`); keeps `unlinked_from`. Re-linking to a different file number unlinks first.
 
 ## Backup & Recovery
 

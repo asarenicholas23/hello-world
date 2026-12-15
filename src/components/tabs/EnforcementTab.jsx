@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Edit2, Trash2, AlertCircle, Image, FileText } from 'lucide-react'
-import { listFacilityEnforcement, deleteFacilityRecord } from '../../firebase/fieldReports'
+import { Plus, Edit2, Trash2, AlertCircle, Image, FileText, Unlink } from 'lucide-react'
+import { listFacilityEnforcement, deleteFacilityRecord, unlinkFieldReport } from '../../firebase/fieldReports'
+import { useAuth } from '../../context/AuthContext'
 import { fmtDate } from '../../utils/records'
 import { facilityPath } from '../../utils/fileNumbers'
 import { ENFORCEMENT_ACTIONS, FIELD_ROLES, hasFullDataAccess } from '../../data/constants'
@@ -26,6 +27,7 @@ export default function EnforcementTab({ fileNumber, role, dataAccess }) {
   const [error, setError] = useState('')
   const [deletingId, setDeletingId] = useState(null)
   const [viewRecord, setViewRecord] = useState(null)
+  const { user } = useAuth()
 
   useEffect(() => { load() }, [fileNumber])
 
@@ -49,7 +51,23 @@ export default function EnforcementTab({ fileNumber, role, dataAccess }) {
     finally { setDeletingId(null) }
   }
 
+  // Linked to the wrong facility: the visit stays in Field Reports, unlinked.
+  async function handleUnlink(r) {
+    if (!window.confirm(
+      `Unlink this visit (${fmtDate(r.date)}) from facility ${fileNumber}?\n\n`
+      + 'It stays in Field Reports as an unlinked report, where it can be linked to the right file number. '
+      + 'Its screening (if any) goes back into the report, and invoices made from the report\'s fees are removed from this facility.',
+    )) return
+    setDeletingId(r.id)
+    try {
+      await unlinkFieldReport(r, user.uid)
+      setRecords((p) => p.filter((x) => x.id !== r.id))
+    } catch (err) { alert(`Failed to unlink: ${err.message}`) }
+    finally { setDeletingId(null) }
+  }
+
   const canEdit = hasFullDataAccess(role, dataAccess) || FIELD_ROLES.has(role)
+  const canUnlink = (r) => !r.legacy && hasFullDataAccess(role, dataAccess)
   // Field reports can only be deleted with full data access (same as the Field Reports page).
   const canDelete = (r) => hasFullDataAccess(role, dataAccess) || (r.legacy && FIELD_ROLES.has(role))
   const actionLabel = (val) => ENFORCEMENT_ACTIONS.find((a) => a.value === val)?.label ?? val
@@ -112,6 +130,11 @@ export default function EnforcementTab({ fileNumber, role, dataAccess }) {
                       <button className="btn btn--ghost btn--xs" onClick={() => navigate(facilityPath(fileNumber, `/enforcement/${r.id}/edit`))}>
                         <Edit2 size={12} /> Edit
                       </button>
+                      {canUnlink(r) && (
+                        <button className="btn btn--ghost btn--xs" onClick={() => handleUnlink(r)} disabled={deletingId === r.id}>
+                          <Unlink size={12} /> Unlink
+                        </button>
+                      )}
                       {canDelete(r) && (
                         <button className="btn btn--ghost btn--xs btn--danger" onClick={() => handleDelete(r)} disabled={deletingId === r.id}>
                           <Trash2 size={12} /> {deletingId === r.id ? 'Deleting…' : 'Delete'}

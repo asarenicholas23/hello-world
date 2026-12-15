@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { Capacitor } from '@capacitor/core'
-import { AlertCircle, Search, ChevronDown, ChevronUp, Plus, Loader, UserCheck, Edit2, Trash2, MessageSquare, FileText, LayoutGrid, Table2, Pencil } from 'lucide-react'
+import { AlertCircle, Search, ChevronDown, ChevronUp, Plus, Loader, UserCheck, Edit2, Trash2, MessageSquare, FileText, LayoutGrid, Table2, Pencil, Unlink } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import { listFieldReportsWithFacilityEnforcement, updateFieldReport, deleteFieldReport, moveReportScreeningToFacility } from '../firebase/fieldReports'
+import { listFieldReportsWithFacilityEnforcement, updateFieldReport, deleteFieldReport, moveReportScreeningToFacility, unlinkFieldReport } from '../firebase/fieldReports'
 import { getFacility, createFacilityWithId } from '../firebase/facilities'
 import { assignRecord, unassignRecord, addSupportingOfficerToRecord } from '../firebase/assignments'
 import { listStaff } from '../firebase/staff'
@@ -196,10 +196,16 @@ export default function FieldReportsPage() {
     const trimmed = fileNumber.trim()
     if (!trimmed) return
 
-    const report = reports.find((r) => r.id === reportId)
+    let report = reports.find((r) => r.id === reportId)
     setSaving((p) => ({ ...p, [`fn-${reportId}`]: true }))
 
     try {
+      // Moving to a different file number: take back what the old link put on
+      // the old facility first (screening, synced invoices).
+      if (report.assigned_file_number && report.assigned_file_number !== trimmed) {
+        const back = await unlinkFieldReport(report, user.uid)
+        report = { ...report, ...back.patch }
+      }
       const existing = await getFacility(trimmed)
 
       if (!existing) {
@@ -271,6 +277,23 @@ export default function FieldReportsPage() {
   function flash(msg) {
     setAssignSuccess(msg)
     setTimeout(() => setAssignSuccess(''), 3500)
+  }
+
+  async function handleUnlink(report) {
+    if (!window.confirm(
+      `Unlink "${report.facility_name}" from facility ${report.assigned_file_number}?\n\n`
+      + 'It will no longer show on that facility. Its screening (if any) comes back into this report, '
+      + 'and invoices made from this report\'s fees are removed from the facility.',
+    )) return
+    setSaving((p) => ({ ...p, [`fn-${report.id}`]: true }))
+    try {
+      const { patch } = await unlinkFieldReport(report, user.uid)
+      updateLocal(report.id, patch)
+    } catch (err) {
+      alert(`Failed to unlink: ${err.message}`)
+    } finally {
+      setSaving((p) => ({ ...p, [`fn-${report.id}`]: false }))
+    }
   }
 
   async function handleAddScreening(reportId, screeningData) {
@@ -945,6 +968,7 @@ export default function FieldReportsPage() {
                             </label>
                             <div style={{ display: 'flex', gap: 6 }}>
                               <input
+                                key={r.assigned_file_number ?? 'none'}
                                 className="input"
                                 defaultValue={r.assigned_file_number ?? ''}
                                 placeholder="e.g. CI42"
@@ -970,6 +994,16 @@ export default function FieldReportsPage() {
                                 onClick={() => navigate(facilityPath(r.assigned_file_number))}
                               >
                                 Open Facility →
+                              </button>
+                            )}
+                            {r.assigned_file_number && (
+                              <button
+                                className="btn btn--ghost btn--sm btn--danger"
+                                style={{ marginTop: 4, marginLeft: 6 }}
+                                disabled={isFnSaving}
+                                onClick={() => handleUnlink(r)}
+                              >
+                                <Unlink size={13} /> Unlink from facility
                               </button>
                             )}
                           </div>

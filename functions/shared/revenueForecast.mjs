@@ -434,6 +434,8 @@ export function buildFeeContext({ feeTable, facilities = [], finance = [], capac
   const billed = { total: 0, paid: 0 }
   for (const r of finance) {
     const amount = Number(r.amount) || 0
+    // Expired invoices (voided or reissued) were never collected and are not owed.
+    if (r.payment_status === 'expired') continue
     const status = (r.payment_status ?? 'paid') === 'unpaid' ? 'unpaid' : 'paid'
     billed.total += amount
     if (status === 'paid') billed.paid += amount
@@ -607,6 +609,7 @@ export function buildRevenueForecast({
   const unpaidByFile = new Map()
   for (const r of finance) {
     const ms = toMs(r.date) ?? toMs(r.created_at) ?? 0
+    if (r.payment_status === 'expired') continue
     if ((r.payment_status ?? 'paid') === 'unpaid') {
       const list = unpaidByFile.get(r.fileNumber) ?? []
       list.push(r)

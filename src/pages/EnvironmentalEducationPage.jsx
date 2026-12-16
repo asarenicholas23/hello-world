@@ -203,7 +203,7 @@ export default function EnvironmentalEducationPage() {
                 >
                   <span style={{ fontSize: 12, color: '#6b7280' }}>{fmtDate(r.date)}</span>
                   <span className="cross-record__facility-name">{r.title}</span>
-                  <span className="record-badge" style={typeStyle(r.type)}>{typeLabel(r.type)}</span>
+                  <span className="record-badge" style={typeStyle(r.type)}>{r.type === 'other' && r.type_other ? `Other: ${r.type_other}` : typeLabel(r.type)}</span>
                   {r.participants_count > 0 && (
                     <span style={{ display: 'flex', alignItems: 'center', gap: 3, fontSize: 12, color: '#6b7280', marginLeft: 'auto' }}>
                       <Users size={12} /> {r.participants_count}

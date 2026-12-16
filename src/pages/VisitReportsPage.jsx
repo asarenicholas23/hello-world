@@ -4,7 +4,7 @@ import { ArrowLeft, Download, Search, Filter } from 'lucide-react'
 import { buildFacilityMap, getCrossRecords } from '../firebase/dashboard'
 import { listFieldReports } from '../firebase/fieldReports'
 import { facilityPath } from '../utils/fileNumbers'
-import { SECTORS, DISTRICTS, SECTOR_COLORS } from '../data/constants'
+import { SECTORS, DISTRICTS, SECTOR_COLORS, paymentTypeLabel } from '../data/constants'
 import Spinner from '../components/Spinner'
 import { useSessionState } from '../hooks/useSessionState'
 
@@ -230,7 +230,7 @@ export function buildVisitRows({ fieldReports, subrecordsByCategory, permits, fi
       entry.unpaidCount += 1
     }
     entry.recordCount += 1
-    if (rec.payment_type) entry.paymentTypes.add(rec.payment_type)
+    if (rec.payment_type) entry.paymentTypes.add(paymentTypeLabel(rec))
     financeByFileNumber.set(rec.fileNumber, entry)
   }
 

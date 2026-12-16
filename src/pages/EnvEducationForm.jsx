@@ -13,6 +13,7 @@ const EMPTY = {
   date: '',
   title: '',
   type: 'workshop',
+  type_other: '',
   location: '',
   district: '',
   participants_count: '',
@@ -43,6 +44,7 @@ export default function EnvEducationForm() {
           date:               tsToInput(data.date),
           title:              data.title              ?? '',
           type:               data.type               ?? 'workshop',
+          type_other:         data.type_other         ?? '',
           location:           data.location           ?? '',
           district:           data.district           ?? '',
           participants_count: data.participants_count != null ? String(data.participants_count) : '',
@@ -62,6 +64,7 @@ export default function EnvEducationForm() {
     e.preventDefault()
     if (!form.title.trim()) { setError('Title is required.'); return }
     if (!form.date)         { setError('Date is required.'); return }
+    if (form.type === 'other' && !form.type_other.trim()) { setError('Type in what kind of activity it was.'); return }
     setSaving(true)
     setError('')
     try {
@@ -69,6 +72,7 @@ export default function EnvEducationForm() {
         date:               inputToTs(form.date),
         title:              form.title.trim(),
         type:               form.type,
+        type_other:         form.type === 'other' ? form.type_other.trim() : '',
         location:           form.location.trim(),
         district:           form.district,
         participants_count: form.participants_count ? Number(form.participants_count) : 0,
@@ -119,6 +123,10 @@ export default function EnvEducationForm() {
                 <option key={t.value} value={t.value}>{t.label}</option>
               ))}
             </select>
+            {form.type === 'other' && (
+              <input className="form-input" style={{ marginTop: 6 }} placeholder="Specify the activity type…"
+                value={form.type_other} onChange={(e) => set('type_other', e.target.value)} />
+            )}
           </div>
         </div>
 

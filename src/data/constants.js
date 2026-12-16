@@ -90,6 +90,13 @@ export const PAYMENT_TYPES = [
   'Other',
 ]
 
+/** Payment type for display: "Other" shows what was typed in its box. */
+export function paymentTypeLabel(record) {
+  const type = record?.payment_type ?? ''
+  const other = (record?.payment_type_other ?? '').trim()
+  return type === 'Other' && other ? `Other: ${other}` : type
+}
+
 // Enforcement actions. Forms offer only the current ones; `legacy` values are
 // kept so older records still show a label (and can be filtered on), but
 // aren't offered for new entries. 'notice' was "Notice to Comply".

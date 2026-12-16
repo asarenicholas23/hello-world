@@ -49,6 +49,7 @@ export default function AssignTaskDialog({ open, onClose, onAssign, onSaveEdit, 
   const [assignedTo2Uid, setAssignedTo2Uid] = useState(() => editTask?.assigned_to_2 ?? '')
   const [actionSelection, setActionSelection] = useState(() => initialActionSelection(editTask))
   const taskType = PESTICIDE_ACTION_TYPE[actionSelection] ?? actionSelection
+  const [taskTypeOther, setTaskTypeOther] = useState(() => editTask?.task_type_other ?? '')
   const forcePesticideChecklist = Boolean(PESTICIDE_ACTION_TYPE[actionSelection])
   const [facilityMode, setFacilityMode]   = useState(() => (
     editTask && editTask.facility_mode !== 'registered' && !editTask.field_report_id ? 'unregistered' : 'registered'
@@ -93,6 +94,7 @@ export default function AssignTaskDialog({ open, onClose, onAssign, onSaveEdit, 
   async function handleSave() {
     setError('')
     if (!assignedToUid) { setError('Select an officer to assign this to.'); return }
+    if (taskType === 'other' && !taskTypeOther.trim()) { setError('Type in what the task is.'); return }
     if (facilityMode === 'registered' && !selectedFac) { setError('Select a facility.'); return }
     if (facilityMode === 'unregistered' && !freeName.trim()) { setError('Enter a facility name.'); return }
 
@@ -107,6 +109,7 @@ export default function AssignTaskDialog({ open, onClose, onAssign, onSaveEdit, 
       const isFieldReportPick = facilityMode === 'registered' && selectedFac?.kind === 'field_report'
       const payload = {
         taskType,
+        taskTypeOther,
         facilityMode:    isFieldReportPick ? 'unregistered' : facilityMode,
         fileNumber:      facilityMode === 'registered' && !isFieldReportPick ? selectedFac.file_number : null,
         facilityName:    facilityMode === 'registered' ? selectedFac.name : freeName.trim(),
@@ -180,6 +183,10 @@ export default function AssignTaskDialog({ open, onClose, onAssign, onSaveEdit, 
             <select className="select" value={actionSelection} onChange={(e) => setActionSelection(e.target.value)}>
               {ACTION_OPTIONS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
             </select>
+            {taskType === 'other' && (
+              <input className="input" style={{ marginTop: 6 }} placeholder="Specify the task…"
+                value={taskTypeOther} onChange={(e) => setTaskTypeOther(e.target.value)} />
+            )}
             {forcePesticideChecklist ? (
               <span className="form-hint">Uses the Pesticides Checklist regardless of the facility&apos;s registered sector — use this for pesticide/agrochemical facilities instead of the standard {actionSelection === 'pesticides_new' ? 'Screening' : 'Site Verification'} form.</span>
             ) : !currentTaskType?.formFlow && (

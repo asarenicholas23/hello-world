@@ -12,7 +12,7 @@ import { fmtDate, permitStatus } from '../utils/records'
 import { facilityPath } from '../utils/fileNumbers'
 import {
   SECTOR_COLORS, ENFORCEMENT_ACTIONS, COMPLIANCE_STATUS, FIELD_ROLES, ADMIN_ROLES,
-  PAYMENT_TYPES, SECTORS, DISTRICTS, hasFullDataAccess,
+  PAYMENT_TYPES, SECTORS, DISTRICTS, hasFullDataAccess, paymentTypeLabel,
 } from '../data/constants'
 import Spinner from '../components/Spinner'
 
@@ -65,7 +65,7 @@ function RecordBadge({ record, category }) {
     return (
       <>
         {record.payment_type && (
-          <span className="record-badge" style={{ background: '#f0fdf4', color: '#166534' }}>{record.payment_type}</span>
+          <span className="record-badge" style={{ background: '#f0fdf4', color: '#166534' }}>{paymentTypeLabel(record)}</span>
         )}
         <span className="record-badge" style={STATUS_BADGE_STYLE[st]}>{PAYMENT_STATUS_LABEL[st]}</span>
       </>
@@ -92,7 +92,7 @@ function RecordSummary({ record, category }) {
           {record.currency} {Number(record.amount ?? 0).toLocaleString('en-GH', { minimumFractionDigits: 2 })}
         </span>
         <span className="cross-record__meta">
-          {record.payment_type} · {fmtDate(record.date)}
+          {paymentTypeLabel(record)} · {fmtDate(record.date)}
           {record.permit_number ? ` · Permit: ${record.permit_number}` : ''}
           {record.reference_number ? ` · Ref: ${record.reference_number}` : ''}
         </span>
@@ -187,7 +187,7 @@ function toCSV(rows, category) {
     },
     finance: {
       headers: ['File No.', 'Facility', 'Sector', 'Date', 'Payment Type', 'Amount', 'Currency', 'Payment Status', 'Permit Number', 'Reference', 'Notes'],
-      row: (r) => [r.fileNumber, r.facilityName, r.sectorPrefix, fmt(r.date), r.payment_type, r.amount, r.currency, PAYMENT_STATUS_LABEL[paymentStatus(r)] + (paymentStatus(r) === 'expired' && r.expired_on ? ` (${fmt(r.expired_on)})` : ''), r.permit_number, r.reference_number, r.notes],
+      row: (r) => [r.fileNumber, r.facilityName, r.sectorPrefix, fmt(r.date), paymentTypeLabel(r), r.amount, r.currency, PAYMENT_STATUS_LABEL[paymentStatus(r)] + (paymentStatus(r) === 'expired' && r.expired_on ? ` (${fmt(r.expired_on)})` : ''), r.permit_number, r.reference_number, r.notes],
     },
     screenings: {
       headers: ['File No.', 'Facility', 'Sector', 'Date', 'Officer', 'Notes'],
@@ -921,7 +921,16 @@ export default function CrossRecordsPage() {
                             <option value="">—</option>
                             {PAYMENT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
                           </select>
-                        ) : (r.payment_type || '—')}
+                        ) : (paymentTypeLabel(r) || '—')}
+                        {financeEditMode && r.payment_type === 'Other' && (
+                          <input
+                            className="input finance-inline-input"
+                            style={{ marginTop: 4 }}
+                            placeholder="Specify…"
+                            defaultValue={r.payment_type_other || ''}
+                            onBlur={(e) => handleInlineFinanceUpdate(r, 'payment_type_other', e.target.value.trim())}
+                          />
+                        )}
                       </td>
                       <td style={{ color: '#6b7280' }}>{r.permit_number || '—'}</td>
                       <td

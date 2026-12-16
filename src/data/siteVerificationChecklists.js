@@ -1073,3 +1073,17 @@ export function applyChecklistPayload(payload, checklist, data, { includeReport 
   }
   return payload
 }
+
+// Every drop-down with an "Others"/"Other" choice gets a "please specify" box
+// (`<key>_other`) that shows only when that choice is picked. Added here so new
+// drop-downs get one automatically; ones written out above are left alone.
+for (const checklist of Object.values(SITE_VERIFICATION_CHECKLISTS)) {
+  for (const section of checklist.sections ?? []) {
+    const keys = new Set(section.items.map((i) => i.key))
+    section.items = section.items.flatMap((item) => {
+      const other = item.type === 'select' && (item.options ?? []).find((o) => o === 'Others' || o === 'Other')
+      if (!other || keys.has(`${item.key}_other`)) return [item]
+      return [item, { key: `${item.key}_other`, label: `If ${other} — please specify`, type: 'text', conditional: { key: item.key, value: other } }]
+    })
+  }
+}

@@ -45,11 +45,12 @@ export function isPesticideChecklistTask(task) {
 /** Display label for a task — swaps in "Pesticides Checklist" for PP-sector screening/site verification tasks. */
 export function taskDisplayLabel(task) {
   if (isPesticideChecklistTask(task)) return 'Pesticides Checklist'
+  if (task.task_type === 'other' && task.task_type_other?.trim()) return task.task_type_other.trim()
   return taskTypeLabel(task.task_type)
 }
 
 export async function createTask({
-  taskType, facilityMode, fileNumber = null, facilityName, facilityDetails = null,
+  taskType, taskTypeOther = '', facilityMode, fileNumber = null, facilityName, facilityDetails = null,
   fieldReportId = null, screeningPrefill = null, sectorPrefix = null,
   assignedToUid, assignedToName, assignedTo2Uid = null, assignedTo2Name = '',
   assignedByUid, assignedByName, dueDate = null, notes = '',
@@ -68,6 +69,7 @@ export async function createTask({
 
   const ref = await addDoc(COL(), {
     task_type:          taskType,
+    task_type_other:    taskType === 'other' ? taskTypeOther.trim() : '',
     facility_mode:       facilityMode,
     file_number:         fileNumber,
     facility_name:       facilityName,
@@ -104,12 +106,13 @@ export async function createTask({
  * the assignee has already submitted.
  */
 export async function updateTaskAssignment(id, {
-  taskType, facilityMode, fileNumber = null, facilityName, facilityDetails = null,
+  taskType, taskTypeOther = '', facilityMode, fileNumber = null, facilityName, facilityDetails = null,
   fieldReportId = null, sectorPrefix = null, assignedToUid, assignedToName, assignedTo2Uid = null, assignedTo2Name = '',
   dueDate = null, notes = '',
 }, uid) {
   await updateDoc(doc(db, 'tasks', id), {
     task_type:          taskType,
+    task_type_other:    taskType === 'other' ? taskTypeOther.trim() : '',
     facility_mode:       facilityMode,
     file_number:         fileNumber,
     facility_name:       facilityName,

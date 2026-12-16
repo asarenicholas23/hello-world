@@ -5,7 +5,7 @@ import { paymentStatus, PAYMENT_STATUS_LABEL } from '../../utils/financeStatus'
 import { listSubRecords, deleteSubRecord } from '../../firebase/subrecords'
 import { fmtDate } from '../../utils/records'
 import { facilityPath } from '../../utils/fileNumbers'
-import { ADMIN_ROLES, hasFullDataAccess } from '../../data/constants'
+import { ADMIN_ROLES, hasFullDataAccess, paymentTypeLabel } from '../../data/constants'
 import Spinner from '../Spinner'
 import ActFinancePanel from '../ActFinancePanel'
 
@@ -107,7 +107,7 @@ export default function FinanceTab({ fileNumber, role, dataAccess, facility }) {
                   <span className={`finance-status-badge finance-status-badge--${paymentStatus(r)}`}>
                     {PAYMENT_STATUS_LABEL[paymentStatus(r)]}
                   </span>
-                  {r.payment_type && <span className="record-badge" style={{ background: '#f3f4f6', color: '#374151' }}>{r.payment_type}</span>}
+                  {r.payment_type && <span className="record-badge" style={{ background: '#f3f4f6', color: '#374151' }}>{paymentTypeLabel(r)}</span>}
                 </div>
               </div>
               <div className="record-item__meta">

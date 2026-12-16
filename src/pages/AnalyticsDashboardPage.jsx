@@ -14,7 +14,7 @@ import { listFieldReports } from '../firebase/fieldReports'
 import { buildVisitRows } from './VisitReportsPage'
 import {
   COMPLIANCE_STATUS, DISTRICTS, ENFORCEMENT_ACTIONS,
-  PAYMENT_TYPES, SECTOR_COLORS, SECTORS,
+  PAYMENT_TYPES, SECTOR_COLORS, SECTORS, paymentTypeLabel,
 } from '../data/constants'
 import { useAuth } from '../context/AuthContext'
 import { facilityPath } from '../utils/fileNumbers'
@@ -197,7 +197,7 @@ function financeCsv(rows, asOfMs = null) {
     headers.map(esc).join(','),
     ...rows.map((r) => [
       r.facilityName, r.fileNumber, sectorLabel(r.sectorPrefix), districtLabel(r.facilityDistrict),
-      r.payment_type, PAYMENT_STATUS_LABEL[paymentStatus(r, asOfMs)], r.amount, r.currency ?? 'GHS', fmtDate(r.date), r.permit_number,
+      paymentTypeLabel(r), PAYMENT_STATUS_LABEL[paymentStatus(r, asOfMs)], r.amount, r.currency ?? 'GHS', fmtDate(r.date), r.permit_number,
     ].map(esc).join(',')),
   ].join('\n')
 }

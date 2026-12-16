@@ -8,7 +8,7 @@ import { linkPermitWorkflowRecord } from '../firebase/workflow'
 import { uploadFile } from '../firebase/storage'
 import { tsToInput, inputToTs } from '../utils/records'
 import { decodeFileNumberParam, facilityDocId, facilityPath } from '../utils/fileNumbers'
-import { PAYMENT_TYPES } from '../data/constants'
+import { PAYMENT_TYPES, paymentTypeLabel } from '../data/constants'
 import { PAYMENT_STATUSES } from '../utils/financeStatus'
 import FileAttachmentField from '../components/FileAttachmentField'
 import Spinner from '../components/Spinner'
@@ -16,6 +16,7 @@ import Spinner from '../components/Spinner'
 const EMPTY = {
   date: '',
   payment_type: '',
+  payment_type_other: '',
   payment_status: 'paid',
   expired_on: '',
   amount: '',
@@ -62,6 +63,7 @@ export default function FinanceForm() {
         ...p,
         date:             new Date().toISOString().slice(0, 10),
         payment_type:     old.payment_type ?? '',
+        payment_type_other: old.payment_type_other ?? '',
         payment_status:   'unpaid',
         amount:           old.amount != null ? String(old.amount) : '',
         currency:         old.currency ?? 'GHS',
@@ -108,6 +110,7 @@ export default function FinanceForm() {
         setFormData({
           date:             tsToInput(rec.date),
           payment_type:     rec.payment_type     ?? '',
+          payment_type_other: rec.payment_type_other ?? '',
           payment_status:   rec.payment_status   ?? 'paid',
           expired_on:       tsToInput(rec.expired_on),
           amount:           rec.amount != null   ? String(rec.amount) : '',
@@ -151,6 +154,7 @@ export default function FinanceForm() {
   function validate() {
     if (!formData.date)         return 'Date is required.'
     if (!formData.payment_type) return 'Payment Type is required.'
+    if (formData.payment_type === 'Other' && !formData.payment_type_other.trim()) return 'Type in what the payment is for.'
     if (!formData.amount || isNaN(Number(formData.amount)) || Number(formData.amount) <= 0)
       return 'A valid Amount is required.'
     if (formData.payment_status === 'expired') {
@@ -194,6 +198,7 @@ export default function FinanceForm() {
     const payload = {
       date:             inputToTs(formData.date),
       payment_type:     formData.payment_type,
+      payment_type_other: formData.payment_type === 'Other' ? formData.payment_type_other.trim() : '',
       payment_status:   formData.payment_status,
       expired_on:       formData.payment_status === 'expired' ? inputToTs(formData.expired_on) : null,
       amount:           Number(formData.amount),
@@ -255,7 +260,7 @@ export default function FinanceForm() {
         <div className="page-subtitle">File Number: <span className="file-num">{fileNumber}</span></div>
         {reissueSource && (
           <div className="finance-link-note">
-            Reissuing the {reissueSource.payment_type || 'invoice'} of {reissueSource.currency ?? 'GHS'} {Number(reissueSource.amount ?? 0).toLocaleString('en-GH')}
+            Reissuing the {paymentTypeLabel(reissueSource) || 'invoice'} of {reissueSource.currency ?? 'GHS'} {Number(reissueSource.amount ?? 0).toLocaleString('en-GH')}
             {' '}dated {reissueSource.date?.toDate?.().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) ?? '—'}.
             {' '}When you save, that invoice is marked <strong>Expired</strong> on this new invoice&apos;s date (unless it already is).
             {' '}The amount below is copied from it; change it if the new invoice is for a different amount. The old invoice keeps its own amount.
@@ -296,6 +301,13 @@ export default function FinanceForm() {
                   {PAYMENT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
                 </select>
               </div>
+              {formData.payment_type === 'Other' && (
+                <div className="form-group">
+                  <label>Specify payment type <span style={{ color: '#ef4444' }}>*</span></label>
+                  <input className="input" name="payment_type_other" value={formData.payment_type_other}
+                    onChange={handleChange} placeholder="e.g. Gold Board application fee" />
+                </div>
+              )}
             </div>
 
             <div className="form-row">

@@ -24,6 +24,7 @@ import MonitoringReportsTab from '../components/tabs/MonitoringReportsTab'
 import EnforcementTab from '../components/tabs/EnforcementTab'
 import DocumentsTab from '../components/tabs/DocumentsTab'
 import FacilityComplianceCard from '../components/FacilityComplianceCard'
+import FileLocationBar from '../components/FileLocationBar'
 import ScheduleModal from '../components/ScheduleModal'
 import { decodeFileNumberParam, facilityPath } from '../utils/fileNumbers'
 import { facilitySubSector } from '../utils/subSectors'
@@ -279,6 +280,12 @@ export default function FacilityDetail() {
           </button>
         </div>
       </div>
+
+      {/* Where the paper file is (File Register) */}
+      <FileLocationBar
+        facility={facility}
+        onChange={(loc) => setFacility((f) => ({ ...f, file_location: loc }))}
+      />
 
       {/* Workflow bar */}
       <div className="facility-workflow-bar">

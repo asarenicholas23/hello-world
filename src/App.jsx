@@ -44,6 +44,7 @@ import TrcApprovalsPage from './pages/TrcApprovalsPage'
 import TrcApprovalForm from './pages/TrcApprovalForm'
 import TrcApprovalDetail from './pages/TrcApprovalDetail'
 import BackupsPage from './pages/BackupsPage'
+import FileRegisterPage from './pages/FileRegisterPage'
 
 export default function App() {
   return (
@@ -116,6 +117,9 @@ export default function App() {
               <Route path="trc-approvals/new" element={<TrcApprovalForm />} />
               <Route path="trc-approvals/:id" element={<TrcApprovalDetail />} />
               <Route path="trc-approvals/:id/edit" element={<TrcApprovalForm />} />
+
+              {/* File Register: where the paper files are (Area Head, Admin, I.T) */}
+              <Route path="file-register" element={<FileRegisterPage />} />
 
               {/* Backup & Recovery (Area Head, Admin, I.T) */}
               <Route path="backups" element={<BackupsPage />} />

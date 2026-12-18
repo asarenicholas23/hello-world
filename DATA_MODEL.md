@@ -70,6 +70,7 @@ facilities/{file_number}
   fee_capacities      map      — optional; capacities an officer saved on the Finance tab, e.g. { floor_area: 150, rooms: 20 }; win over screening/site-verification figures
   impact_scale        string   — optional; 'Large'|'Medium'|'Small'|'Minor'|'Micro', as assigned at screening. Set on the Finance tab; used for Act 1080 lines priced by scale (Small when empty)
   sub_sector          string   — optional; 'gold_board' (Gold board applications, under Infrastructure) or 'none'. When empty, the app reads it from type_of_undertaking (src/utils/subSectors.js)
+  file_location       map      — optional; where the paper file is (File Register). Set only by Area Head/Admin/I.T. See "File Register" below
   fee_activities      string[] — optional; Act 1080 activities to price (FEE_RULES ids, e.g. ["hotel","restaurant"], or any fee-table line as "line:L0425"). Set on the Finance tab; when absent they are read from type_of_undertaking
   location            string
   district            string   — e.g. "KON", "KMA", "EJI", "OBU"
@@ -279,3 +280,46 @@ Recycle bin: a copy of every deleted document, kept 90 days.
   deleted_by_name string
   deleted_via     string     — 'user' | 'service_account' | 'unknown'
 ```
+
+---
+
+## File Register (physical file locator)
+
+Where each paper file is. Admin records every move; nothing is recorded by the officers themselves.
+
+### `facilities.file_location` (map, optional; absent = not recorded yet)
+```
+  kind        string     — 'shelf' | 'staff' | 'desk' (admin desk) | 'missing'
+  unit        string     — storage unit code, e.g. 'S2'           (kind 'shelf')
+  level       number|'C' — shelf/drawer number from the top, or 'C' = cupboard below
+  spot        string     — 'L' | 'M' | 'R' pile, or '' (shelf units only)
+  staff_uid / staff_name — who has it                              (kind 'staff')
+  note        string
+  since       timestamp  — when it moved here (overdue = with staff > 14 days)
+  by_uid / by_name       — who recorded the move
+  last_shelf  map|null   — { unit, level, spot } where it was last put away ("Back to its shelf")
+```
+
+### `storage_units/{code}` (top-level)
+One per shelf unit or drawer cabinet; code is the sticker on it (S1…, D1…).
+```
+  code      string   — doc ID
+  name      string   — e.g. "Wooden shelf"
+  room      string   — e.g. "Room 2", "Corridor", "Admin / Reception"
+  type      string   — 'shelf' | 'drawers'
+  order     number   — list order
+  cupboard  string|null — what the locked cupboard below holds: 'bulky' | 'admin' | 'forms' | 'facility' | 'spare'; null = none
+  levels    array    — [{ n, purpose: 'facility'|'admin'|'forms'|'bulky'|'spare', sectors: ['CI', …] }]
+  updated_at / updated_by
+```
+
+### `file_movements/{id}` (top-level, append-only)
+```
+  file_number   string   — re-pointed when a facility's file number is renamed
+  file_name     string
+  from / to     map|null — { kind, unit, level, spot } or { kind: 'staff', staff_uid, staff_name } or { kind }
+  note          string
+  at            timestamp
+  by_uid / by_name
+```
+

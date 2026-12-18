@@ -72,7 +72,13 @@ service cloud.firestore {
     match /facilities/{fileNumber} {
       allow read:          if isAuthed();
       allow create:        if isAdmin() || isFieldRole() || hasDataAccess();
-      allow update:        if canEditAllEntries() || isFinance() || isFieldRole();
+      // file_location (where the paper file is) is changed only by the
+      // Area Head, Admin and I.T (File Register).
+      allow update:        if ((canEditAllEntries() || isFinance() || isFieldRole())
+                               && (isOfficeManager()
+                                   || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['file_location'])))
+                              || (isOfficeManager()
+                                  && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['file_location']));
       allow delete:        if canEditAllEntries();
 
       // Permits — admin/director full access; assigned field officer can create
@@ -252,6 +258,22 @@ service cloud.firestore {
     match /deleted_records/{id} {
       allow read:  if isOfficeManager();
       allow write: if false;
+    }
+
+    // ── File Register (physical file locator) ─────────────────────
+    // Shelves/drawers, and the append-only log of file moves. Moves are
+    // recorded by the Area Head, Admin and I.T; renaming a facility's file
+    // number (anyone who can edit facilities) may re-point its moves.
+    match /storage_units/{code} {
+      allow read:  if isAuthed();
+      allow write: if isOfficeManager();
+    }
+    match /file_movements/{id} {
+      allow read:   if isAuthed();
+      allow create: if isOfficeManager() && request.resource.data.by_uid == request.auth.uid;
+      allow update: if (canEditAllEntries() || isFieldRole() || isFinance() || isOfficeManager())
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['file_number']);
+      allow delete: if false;
     }
 
     // ── In-app notifications ─────────────────────────────────────

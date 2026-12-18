@@ -93,6 +93,12 @@ export async function renameFacilityFileNumber(oldFileNumber, newFileNumber, dat
     ops.push(['update', r.ref, { assigned_file_number: newFileNumber }])
   }
 
+  // Physical file moves (File Register) follow the file.
+  const moves = await getDocs(query(collection(db, 'file_movements'), where('file_number', '==', oldFileNumber)))
+  for (const m of moves.docs) {
+    ops.push(['update', m.ref, { file_number: newFileNumber }])
+  }
+
   for (let i = 0; i < ops.length; i += 450) {
     const batch = writeBatch(db)
     for (const [type, ref, value] of ops.slice(i, i + 450)) {

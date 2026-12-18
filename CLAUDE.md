@@ -154,6 +154,7 @@ field_reports/{id}                    ← for unregistered facilities
 | `src/components/tabs/DocumentsTab.jsx` | Facility Documents tab (TRC approval sheets for now) |
 | `functions/chatbot.js`        | Osei assistant: tool-calling over the records via OpenRouter |
 | `functions/backup/`           | Nightly backups, recycle bin, restore callables |
+| `src/pages/FileRegisterPage.jsx` | File Register: where each paper file is (`src/firebase/fileLocations.js`, `src/utils/fileLocations.js`) |
 | `scripts/restoreBackup.cjs`   | Whole-database restore from a backup file (dry run by default) |
 | `firestore.rules`             | Firestore security rules                 |
 | `DATA_MODEL.md`               | Full Firestore schema reference          |
@@ -220,6 +221,15 @@ node scripts/seed.cjs
 ## List filters persist
 
 - List pages keep their filters in `sessionStorage` for the browser tab (`src/hooks/useSessionState.js`, keys `filters:<page>:…`), so opening a record and coming back restores them: Field Reports, records lists (`filters:records:<module>`, one set per list), Facilities, Visit Reports, Complaints, Environmental Education, Analytics, Home date range. A link that carries filters in `location.state` (dashboard drill-down) applies them once (`useDrillDown` / `claimDrill`, keyed by `location.key`); Back to that entry restores what was saved. Each page has a "Clear filters" button.
+
+## File Register (physical file locator)
+
+- Page `/file-register` (sidebar, under Facilities) for Area Head, Admin and I.T only (`canManageFiles` in `src/firebase/fileLocations.js`); staff do not record anything, files go out and come back through the admin desk. Everyone sees a file's place on the facility page (`FileLocationBar`); only managers see "Move file".
+- `facilities.file_location` (shelf spot / staff member / admin desk / missing) + `file_movements` log; shelves in `storage_units` (S1 Room 2, S2 Room 3, S3 metal + S4 wooden in the corridor, D1/D2 drawer cabinets at reception; cupboards hold bulky files; sectors assigned per shelf, small sectors share). Defaults in `DEFAULT_UNITS` (`src/utils/fileLocations.js`), changed under Storage setup.
+- Tabs: Find & move (bulk select; Enter on an exact file number opens Move), With staff (overdue > 14 days, print list, return all), Missing, Stocktake (pick a shelf, type/scan file numbers), Shelf check (printable checklist), Recent moves, Storage setup.
+- "Back to its shelf" = `last_shelf`, else the first shelf set for the sector (`homeFor`).
+- Rules: only managers change `file_location` (I.T without admin may change only that field) or `storage_units`, or create `file_movements`; anyone who can edit facilities may re-point `file_movements.file_number` (rename moves them).
+- Administrative files (not facilities) are to be added next; same `file_location` shape.
 
 ## Backup & Recovery
 

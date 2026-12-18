@@ -3880,3 +3880,49 @@ body {
 .finance-status-badge--expired { background: #e5e7eb; color: #4b5563; }
 .finance-record--expired { border-left-color: #9ca3af; opacity: 0.85; }
 .finance-status-summary__item--expired { background: #f3f4f6; border-color: #d1d5db; color: #4b5563; }
+
+/* ── File Register (physical file locator) ────────────── */
+.file-loc-bar { flex-wrap: wrap; }
+.file-loc-bar svg { color: #059669; }
+.file-loc-bar__label { color: #6b7280; }
+.file-loc-bar__meta { font-size: 11.5px; color: #6b7280; }
+.file-loc-bar--staff svg { color: #1d4ed8; }
+.file-loc-bar--missing, .file-loc-bar--overdue { background: #fef2f2; border-color: #fecaca; }
+.file-loc-bar--missing svg, .file-loc-bar--overdue svg { color: #dc2626; }
+.file-loc-bar--none .facility-assignment-bar__name { color: #9ca3af; font-style: italic; font-weight: 400; }
+
+.chip-btn {
+  padding: 5px 11px; border-radius: 999px; font-size: 12.5px;
+  border: 1px solid #e5e7eb; background: #fff; color: #374151; cursor: pointer;
+}
+.chip-btn:hover { background: #f9fafb; }
+.chip-btn--active { background: #065f46; border-color: #065f46; color: #fff; }
+.chip-btn--active:hover { background: #065f46; }
+.chip-btn--sm { padding: 3px 9px; font-size: 11.5px; }
+
+.file-move__dests { display: flex; flex-wrap: wrap; gap: 6px; }
+.file-move__list { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.file-move__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 10px; }
+.file-move__homes { font-size: 12.5px; display: flex; flex-direction: column; gap: 4px; }
+.file-move__home-row { display: flex; gap: 8px; align-items: baseline; }
+.file-move__more { color: #6b7280; font-size: 12px; }
+
+.file-bulk-bar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; padding: 8px 12px; font-size: 13px;
+}
+.file-row--overdue td { background: #fef2f2; }
+
+.file-stocktake__log { margin-top: 14px; display: flex; flex-direction: column; gap: 4px; max-height: 420px; overflow-y: auto; }
+.file-stocktake__row { display: flex; gap: 8px; align-items: center; font-size: 12.5px; padding: 5px 8px; border-radius: 6px; }
+.file-stocktake__row--ok    { background: #f0fdf4; color: #166534; }
+.file-stocktake__row--same  { background: #f9fafb; color: #6b7280; }
+.file-stocktake__row--warn  { background: #fffbeb; color: #a16207; }
+.file-stocktake__row--error { background: #fef2f2; color: #dc2626; }
+
+.file-setup__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.file-setup__levels { display: flex; flex-direction: column; gap: 10px; }
+.file-setup__level { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid #f3f4f6; }
+.file-setup__units { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.file-setup__unit-levels { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: #374151; }
+.file-setup__level-n { display: inline-block; min-width: 72px; color: #6b7280; }

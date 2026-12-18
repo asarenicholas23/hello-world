@@ -13,7 +13,7 @@ import {
   Users, ClipboardList, Activity, CheckSquare,
   LogOut, Menu, X, Upload, Flag, BarChart2, TrendingUp,
   Briefcase, LayoutList, MessageSquare, GraduationCap, BellRing, Mail, Gauge,
-  WifiOff, RefreshCw, CheckCircle2, Clock, ChevronDown, Target, Calculator, FileSignature, DatabaseBackup,
+  WifiOff, RefreshCw, CheckCircle2, Clock, ChevronDown, Target, Calculator, FileSignature, DatabaseBackup, FolderOpen,
 } from 'lucide-react'
 
 // Nav is organised into labelled, collapsible groups so the sidebar stays
@@ -139,6 +139,18 @@ const SYSTEM_NAV_GROUP = { section: 'System', items: [
   { label: 'Backup & Recovery', icon: DatabaseBackup, path: '/backups' },
 ]}
 
+// File Register (physical file locator): same people, listed under the records
+// group so the admin desk finds it without opening System.
+const FILE_REGISTER_ITEM = { label: 'File Register', icon: FolderOpen, path: '/file-register' }
+
+function withFileRegister(navGroups) {
+  const i = navGroups.findIndex((g) => g.section.startsWith('Facilities'))
+  if (i < 0) return [...navGroups, { section: 'Files', items: [FILE_REGISTER_ITEM] }]
+  return navGroups.map((g, j) => (j === i
+    ? { ...g, items: [g.items[0], FILE_REGISTER_ITEM, ...g.items.slice(1)] }
+    : g))
+}
+
 const NAV_BY_ROLE = {
   director:          ADMIN_NAV,
   admin:             ADMIN_NAV,
@@ -209,6 +221,7 @@ const PAGE_TITLE = {
   '/permit-analytics':   'Permit Analytics',
   '/trc-approvals':      'TRC Approvals',
   '/backups':            'Backup & Recovery',
+  '/file-register':      'File Register',
   '/visit-reports':      'Visit Reports',
   '/finance':            'Finance',
   '/screening':          'Screening',
@@ -308,7 +321,7 @@ export default function Layout() {
         ? DATA_ACCESS_NAV
         : (NAV_BY_ROLE[staff?.role] ?? []))
   const navItems = (staff?.is_it || ADMIN_ROLES.has(staff?.role))
-    ? [...baseNavItems, SYSTEM_NAV_GROUP]
+    ? [...withFileRegister(baseNavItems), SYSTEM_NAV_GROUP]
     : baseNavItems
   const mobileTabItems = pickMobileTabs(navItems, staff?.is_it ? 'it' : staff?.role)
   const initials = staff?.name
